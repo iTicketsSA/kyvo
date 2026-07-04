@@ -256,25 +256,26 @@
   </div>
 </footer>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 "use strict";
 
 /* =========================================================
-   State (in-memory — swap for Supabase in production)
+   Supabase — live backend
    ========================================================= */
+const SUPABASE_URL = "https://qfkczqnqqzdwzrtkudhw.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFma2N6cW5xcXpkd3pydGt1ZGh3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxODk0ODEsImV4cCI6MjA5ODc2NTQ4MX0.lle7Tba1A_i4ysOBNfdcunuADEcw1jOEJ8l7Srg3prM";
+const sb = (typeof window !== "undefined" && window.supabase)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
+const NO_BACKEND_MSG = "Can't reach the backend service — check your connection and reload the page.";
+let recoveryMode = false; // set when the user arrives via a password-reset link
+
 const store = {
-  user: null,
+  user: null,          // { id, email, name, plan(demo only) }
+  subscription: null,  // row from the subscriptions table
   billing: "monthly",
-  users: new Map([
-    ["demo@kyvo.app", { name: "Demo User", password: "demo1234", provider: "email" }]
-  ]),
-  expenses: [
-    { id: 1, date: "2026-06-28", merchant: "Woolworths Food", category: "Groceries", amount: 642.30 },
-    { id: 2, date: "2026-06-30", merchant: "Vida e Caffè", category: "Eating out", amount: 58.00 },
-    { id: 3, date: "2026-07-01", merchant: "Engen Garage", category: "Transport", amount: 850.00 },
-    { id: 4, date: "2026-07-02", merchant: "Takealot", category: "Office", amount: 1249.99 }
-  ],
-  nextId: 5
+  expenses: []
 };
 
 const CATEGORIES = ["Groceries", "Eating out", "Transport", "Office", "Utilities", "Software", "Other"];
@@ -653,19 +654,21 @@ function pageAuth() {
       </p>
 
       <div class="demo-hint">
-        Demo build — accounts live in memory only. Try <code>demo@kyvo.app</code> / <code>demo1234</code>, or create your own. In production this connects to Supabase Auth with Google OAuth.
+        Connected to your live Supabase project. New sign-ups get a confirmation email — click the link in it, then sign in here. Google sign-in activates once the Google provider is enabled in Supabase.
       </div>
     </div>
   </div>`;
 }
 
 function initAuth() {
-  let mode = "in"; // in | up | reset
+  let mode = recoveryMode ? "newpass" : "in"; // in | up | reset | newpass
+  recoveryMode = false;
   const form = document.getElementById("authForm");
   const tabs = { in: document.getElementById("tabIn"), up: document.getElementById("tabUp") };
   const msg = document.getElementById("authMsg");
   const submit = document.getElementById("authSubmit");
   const fName = document.getElementById("fName");
+  const fEmail = document.getElementById("fEmail");
   const fPass = document.getElementById("fPass");
 
   function say(kind, text) {
@@ -684,9 +687,11 @@ function initAuth() {
     tabs.up.setAttribute("aria-selected", String(m === "up"));
     fName.hidden = m !== "up";
     fPass.hidden = m === "reset";
-    submit.textContent = m === "in" ? "Sign in" : m === "up" ? "Create account" : "Email me a reset link";
-    document.getElementById("password").setAttribute("autocomplete", m === "up" ? "new-password" : "current-password");
+    fEmail.hidden = m === "newpass";
+    submit.textContent = m === "in" ? "Sign in" : m === "up" ? "Create account" : m === "reset" ? "Email me a reset link" : "Set new password";
+    document.getElementById("password").setAttribute("autocomplete", m === "in" ? "current-password" : "new-password");
   }
+  if (mode === "newpass") { setMode("newpass"); say("ok", "Choose a new password for your account."); }
 
   tabs.in.addEventListener("click", () => setMode("in"));
   tabs.up.addEventListener("click", () => setMode("up"));
@@ -698,28 +703,36 @@ function initAuth() {
 
   document.getElementById("googleBtn").addEventListener("click", async e => {
     const btn = e.currentTarget;
+    if (!sb) return say("bad", NO_BACKEND_MSG);
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span> Connecting to Google…';
-    try {
-      await delay(1100);
-      signIn({ email: "google.user@gmail.com", name: "Google User" });
-    } catch (err) {
+    const { error } = await sb.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: location.origin + location.pathname }
+    });
+    if (error) {
       btn.disabled = false;
       btn.textContent = "Continue with Google";
-      say("bad", "Google sign-in failed. Check your connection and try again.");
+      say("bad", /not enabled|disabled|unsupported/i.test(error.message)
+        ? "Google sign-in isn't switched on for this project yet — use email for now."
+        : "Google sign-in failed: " + error.message);
     }
+    // On success the browser redirects to Google, then back here.
   });
 
   form.addEventListener("submit", async e => {
     e.preventDefault();
     clearMsg();
+    if (!sb) return say("bad", NO_BACKEND_MSG);
     const email = document.getElementById("email").value.trim().toLowerCase();
     const pass = document.getElementById("password").value;
     const name = document.getElementById("name").value.trim();
 
     let bad = false;
-    document.getElementById("fEmail").classList.toggle("invalid", !validEmail(email));
-    if (!validEmail(email)) bad = true;
+    if (mode !== "newpass") {
+      fEmail.classList.toggle("invalid", !validEmail(email));
+      if (!validEmail(email)) bad = true;
+    }
     if (mode !== "reset") {
       const passBad = pass.length < 8;
       fPass.classList.toggle("invalid", passBad);
@@ -733,55 +746,68 @@ function initAuth() {
 
     submit.disabled = true;
     const oldLabel = submit.textContent;
-    submit.innerHTML = '<span class="spinner"></span> ' + (mode === "in" ? "Signing in…" : mode === "up" ? "Creating account…" : "Sending…");
+    submit.innerHTML = '<span class="spinner"></span> ' + (mode === "in" ? "Signing in…" : mode === "up" ? "Creating account…" : mode === "reset" ? "Sending…" : "Saving…");
 
     try {
-      await delay(800); // simulated network
       if (mode === "reset") {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+        if (error) throw error;
         say("ok", "If an account exists for " + email + ", a reset link is on its way. Check your inbox.");
-        setModeSoft();
+      } else if (mode === "newpass") {
+        const { error } = await sb.auth.updateUser({ password: pass });
+        if (error) throw error;
+        say("ok", "Password updated — taking you to your dashboard…");
+        await delay(700);
+        await onSignedIn();
+        return;
       } else if (mode === "in") {
-        const u = store.users.get(email);
-        if (!u) { say("bad", "No account found for that email. Create one instead?"); }
-        else if (u.password !== pass) { say("bad", "Incorrect password. Try again, or use the reset link below."); }
-        else { signIn({ email, name: u.name }); return; }
-      } else {
-        if (store.users.has(email)) {
-          say("bad", "An account with this email already exists. Sign in instead.");
-        } else {
-          store.users.set(email, { name, password: pass, provider: "email" });
-          signIn({ email, name });
-          return;
-        }
+        const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+        if (error) {
+          if (/invalid login credentials/i.test(error.message)) say("bad", "Email or password is incorrect. Try again, or use the reset link below.");
+          else if (/email not confirmed/i.test(error.message)) say("bad", "Please confirm your email first — we sent you a confirmation link when you signed up.");
+          else say("bad", error.message);
+        } else { await onSignedIn(); return; }
+      } else { // sign up
+        const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { name } } });
+        if (error) {
+          if (/already registered/i.test(error.message)) say("bad", "An account with this email already exists. Sign in instead.");
+          else say("bad", error.message);
+        } else if (!data.session) {
+          say("ok", "Almost there — we've emailed a confirmation link to " + email + ". Click it, then come back and sign in.");
+        } else { await onSignedIn(); return; }
       }
     } catch (err) {
-      say("bad", "Network error — we couldn't reach the server. Please try again.");
+      say("bad", err.message || "Network error — we couldn't reach the server. Please try again.");
     }
     submit.disabled = false;
     submit.textContent = oldLabel;
-
-    function setModeSoft(){ /* stay on reset view so user sees confirmation */ }
   });
 }
 
-function signIn(user) {
-  let acct = store.users.get(user.email);
-  if (!acct) { // first OAuth sign-in — create the account record
-    acct = { name: user.name, provider: "google", plan: null };
-    store.users.set(user.email, acct);
-  }
-  store.user = { ...user, plan: acct.plan || null };
-  renderNavAuth();
-  if (store.pendingHash) {
-    const h = store.pendingHash;
-    store.pendingHash = null;
-    location.hash = h;
-  } else {
-    location.hash = "#/app";
-  }
+function setUserFromSession(session) {
+  const u = session.user;
+  store.user = {
+    id: u.id,
+    email: u.email,
+    name: (u.user_metadata && u.user_metadata.name) || (u.email || "there").split("@")[0],
+    plan: null
+  };
 }
-function signOut() {
+
+async function onSignedIn() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) setUserFromSession(session);
+  renderNavAuth();
+  const dest = store.pendingHash || "#/app";
+  store.pendingHash = null;
+  if (location.hash === dest) render(); else location.hash = dest;
+}
+
+async function signOut() {
+  if (sb) { try { await sb.auth.signOut(); } catch (e) { /* still clear locally */ } }
   store.user = null;
+  store.subscription = null;
+  store.expenses = [];
   store.pendingHash = null;
   renderNavAuth();
   location.hash = "#/";
@@ -948,7 +974,7 @@ function pageCheckout() {
   const t = TIERS.find(x => x.id === routeQuery.plan && x.monthly > 0) || TIERS.find(x => x.id === "pro");
   const annual = store.billing === "annual";
   const per = pricePer(t);
-  const already = store.user && store.user.plan && store.user.plan.id === t.id;
+  const already = store.user && ((store.subscription && store.subscription.plan === t.id && (store.subscription.status === 'active' || store.subscription.status === 'trialing')) || (store.user.plan && store.user.plan.id === t.id));
   return `
   <div class="auth-wrap" style="max-width:520px">
     <div style="text-align:center;margin-bottom:26px">
@@ -988,7 +1014,7 @@ function pageCheckout() {
         </div>
         <button type="submit" class="btn btn-primary btn-block" id="payBtn">Start free trial</button>
       </form>
-      <p style="color:var(--muted);font-size:12.5px;margin-top:14px">🔒 Demo build: payment is simulated with Stripe test-card rules — <code style="color:var(--accent)">4242 4242 4242 4242</code> succeeds, any card ending <code style="color:var(--accent)">0002</code> is declined. No real charge occurs; in production this hands off to Stripe Checkout via a server-side session.</p>`}
+      <p style="color:var(--muted);font-size:12.5px;margin-top:14px">🔒 Payments aren't connected yet — this checkout is a demo and won't charge anyone or create a real subscription. Test card <code style="color:var(--accent)">4242 4242 4242 4242</code> succeeds; any card ending <code style="color:var(--accent)">0002</code> declines. Once a gateway (PayFast or Paystack) is chosen, this hands off to their hosted payment page.</p>`}
     </div>
   </div>`;
 }
@@ -1034,8 +1060,6 @@ function initCheckout() {
     try {
       const charge = await fakeCharge({ number: num });
       store.user.plan = { id: t.id, name: t.name, billing: store.billing, perMonth: pricePer(t), chargeId: charge.id, trialEnds: trialEndDate() };
-      const acct = store.users.get(store.user.email);
-      if (acct) acct.plan = store.user.plan;
       msg.className = "form-msg ok";
       msg.innerHTML = esc(t.name) + " is active — your 14-day free trial has started (first charge on " + esc(store.user.plan.trialEnds) + "). <a href=\"#/app\">Go to your dashboard</a>.";
       form.hidden = true;
@@ -1070,9 +1094,7 @@ function pageApp() {
       <div>
         <span class="kicker">Dashboard</span>
         <h1 style="font-size:30px">Hi ${esc(store.user.name.split(" ")[0])}, here's July so far</h1>
-        <p id="planLine" style="color:var(--muted);font-size:13.5px;margin-top:8px">${store.user.plan
-          ? 'Plan: <span class="cat-chip">' + esc(store.user.plan.name) + " · " + esc(store.user.plan.billing) + '</span> <span style="margin-left:6px">trial ends ' + esc(store.user.plan.trialEnds) + "</span>"
-          : 'Plan: <span class="cat-chip">Free</span> <a href="#/checkout?plan=pro" style="margin-left:8px">Upgrade to Pro</a>'}</p>
+        <p id="planLine" style="color:var(--muted);font-size:13.5px;margin-top:8px">${planLineHTML()}</p>
       </div>
       <button class="btn btn-ghost btn-sm" id="scanBtn">⌁ Scan a receipt (demo)</button>
     </div>
@@ -1103,7 +1125,7 @@ function pageApp() {
 }
 
 function renderDash() {
-  const total = store.expenses.reduce((s, e) => s + e.amount, 0);
+  const total = store.expenses.reduce((s, e) => s + Number(e.amount), 0);
   const count = store.expenses.length;
   const top = topCategory();
 
@@ -1129,7 +1151,7 @@ function renderDash() {
     </table>` : '<div class="empty">No expenses yet — add one below or scan a receipt.</div>';
 
   const byCat = {};
-  store.expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + e.amount; });
+  store.expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount); });
   const max = Math.max(1, ...Object.values(byCat));
   const bars = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   document.getElementById("catBars").innerHTML = bars.length ? bars.map(([c, v]) => `
@@ -1140,8 +1162,14 @@ function renderDash() {
     </div>`).join("") : '<div class="empty">Nothing to chart yet.</div>';
 
   document.querySelectorAll("[data-del]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      store.expenses = store.expenses.filter(e => e.id !== Number(btn.dataset.del));
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.del;
+      btn.disabled = true;
+      if (sb) {
+        const { error } = await sb.from("expenses").delete().eq("id", id);
+        if (error) { btn.disabled = false; return; }
+      }
+      store.expenses = store.expenses.filter(e => String(e.id) !== String(id));
       renderDash();
     });
   });
@@ -1149,7 +1177,7 @@ function renderDash() {
 
 function topCategory() {
   const byCat = {};
-  store.expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + e.amount; });
+  store.expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount); });
   let best = null, bestV = -1;
   for (const [c, v] of Object.entries(byCat)) if (v > bestV) { best = c; bestV = v; }
   return best;
@@ -1157,6 +1185,40 @@ function topCategory() {
 
 function initApp() {
   renderDash();
+  loadData();
+
+  async function loadData() {
+    if (!sb) return;
+    document.getElementById("expTable").innerHTML = '<div class="empty">Loading your expenses…</div>';
+    const [expRes, subRes] = await Promise.all([
+      sb.from("expenses").select("*").order("date", { ascending: false }),
+      sb.from("subscriptions").select("*").maybeSingle()
+    ]);
+    if (expRes.error) {
+      document.getElementById("expTable").innerHTML = '<div class="empty">Couldn\'t load expenses (' + esc(expRes.error.message) + '). Reload to try again.</div>';
+    } else {
+      store.expenses = (expRes.data || []).map(x => ({ ...x, amount: Number(x.amount) }));
+    }
+    store.subscription = subRes && subRes.data ? subRes.data : null;
+    renderDash();
+    const pl = document.getElementById("planLine");
+    if (pl) pl.innerHTML = planLineHTML();
+  }
+
+  async function saveExpense(rec, onDone) {
+    if (!sb) return;
+    const { data, error } = await sb.from("expenses")
+      .insert({ user_id: store.user.id, ...rec })
+      .select().single();
+    if (error) {
+      document.getElementById("expTable").insertAdjacentHTML("afterbegin",
+        '<div class="empty" style="color:var(--danger)">Couldn\'t save: ' + esc(error.message) + '</div>');
+    } else {
+      store.expenses.push({ ...data, amount: Number(data.amount) });
+      renderDash();
+    }
+    if (onDone) onDone();
+  }
 
   document.getElementById("addForm").addEventListener("submit", e => {
     e.preventDefault();
@@ -1164,13 +1226,8 @@ function initApp() {
     const category = document.getElementById("aCat").value;
     const amount = parseFloat(document.getElementById("aAmount").value);
     if (!merchant || !(amount > 0)) return;
-    store.expenses.push({
-      id: store.nextId++,
-      date: new Date().toISOString().slice(0, 10),
-      merchant, category, amount: Math.round(amount * 100) / 100
-    });
-    e.target.reset();
-    renderDash();
+    const form = e.target;
+    saveExpense({ merchant, category, amount: Math.round(amount * 100) / 100 }, () => form.reset());
   });
 
   const SAMPLE_SCANS = [
@@ -1185,12 +1242,24 @@ function initApp() {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span> Scanning…';
     await delay(1400);
-    const s = SAMPLE_SCANS[Math.floor(Math.random() * SAMPLE_SCANS.length)];
-    store.expenses.push({ id: store.nextId++, date: new Date().toISOString().slice(0, 10), ...s });
+    const scan = SAMPLE_SCANS[Math.floor(Math.random() * SAMPLE_SCANS.length)];
+    await saveExpense(scan);
     btn.disabled = false;
     btn.textContent = "⌁ Scan a receipt (demo)";
-    renderDash();
   });
+}
+
+function planLineHTML() {
+  const sub = store.subscription;
+  if (sub && sub.plan && sub.plan !== "free" && (sub.status === "active" || sub.status === "trialing")) {
+    const name = sub.plan.charAt(0).toUpperCase() + sub.plan.slice(1);
+    return 'Plan: <span class="cat-chip">' + esc(name) + (sub.billing ? " · " + esc(sub.billing) : "") + "</span>"
+      + (sub.status === "trialing" && sub.trial_ends_at ? ' <span style="margin-left:6px">trial ends ' + esc(String(sub.trial_ends_at).slice(0, 10)) + "</span>" : "");
+  }
+  if (store.user && store.user.plan) {
+    return 'Plan: <span class="cat-chip">' + esc(store.user.plan.name) + ' · demo</span> <span style="margin-left:6px">not a real subscription — payments aren\'t connected yet</span>';
+  }
+  return 'Plan: <span class="cat-chip">Free</span> <a href="#/checkout?plan=pro" style="margin-left:8px">Upgrade to Pro</a>';
 }
 
 /* =========================================================
@@ -1274,8 +1343,41 @@ function render() {
 }
 
 window.addEventListener("hashchange", render);
-renderNavAuth();
-render();
+
+async function boot() {
+  if (sb) {
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) setUserFromSession(session);
+    } catch (e) { /* render signed-out */ }
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        recoveryMode = true;
+        if (session) setUserFromSession(session);
+        renderNavAuth();
+        if (currentPath() !== "/auth") location.hash = "#/auth"; else render();
+        return;
+      }
+      if (event === "SIGNED_IN" && session && !store.user) {
+        // e.g. returning from the Google OAuth redirect
+        setUserFromSession(session);
+        renderNavAuth();
+        if (currentPath() === "/auth") {
+          const dest = store.pendingHash || "#/app";
+          store.pendingHash = null;
+          location.hash = dest;
+        }
+      }
+      if (event === "SIGNED_OUT" && store.user) {
+        store.user = null;
+        renderNavAuth();
+      }
+    });
+  }
+  renderNavAuth();
+  render();
+}
+boot();
 </script>
 </body>
 </html>
