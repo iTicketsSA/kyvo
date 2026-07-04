@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kyvo — Trace every rand, effortlessly</title>
+<meta name="description" content="Kyvo turns receipts into clean, categorised expense records with AI. Track spending, prep for tax season and stay on budget.">
+<meta property="og:title" content="Kyvo — Trace every rand, effortlessly">
+<meta property="og:description" content="Kyvo turns receipts into clean, categorised expense records with AI. Track spending, prep for tax season and stay on budget.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://kyvo.app/og/home.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b1220;
+    --surface:#111a2e;
+    --surface-2:#16213a;
+    --line:rgba(148,163,184,.14);
+    --line-strong:rgba(148,163,184,.28);
+    --text:#e7edf8;
+    --muted:#93a1bc;
+    --accent:#3ce0b0;
+    --accent-soft:rgba(60,224,176,.12);
+    --accent-ink:#052b21;
+    --amber:#f3b64c;
+    --danger:#ff7d7d;
+    --radius:14px;
+    --display:'Space Grotesk',system-ui,sans-serif;
+    --body:'Inter',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  }
+  body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  h1,h2,h3,h4{font-family:var(--display);line-height:1.15;font-weight:600;letter-spacing:-.01em}
+  img{max-width:100%}
+  button{font-family:var(--body)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+
+  /* ---------- Nav ---------- */
+  .nav{position:sticky;top:0;z-index:50;background:rgba(11,18,32,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .nav-inner{display:flex;align-items:center;gap:28px;height:64px}
+  .logo{font-family:var(--display);font-weight:700;font-size:20px;color:var(--text);display:flex;align-items:center;gap:9px}
+  .logo:hover{text-decoration:none}
+  .logo-mark{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#22b3d6);display:inline-flex;align-items:center;justify-content:center;color:var(--accent-ink);font-size:14px;font-weight:700}
+  .nav-links{display:flex;gap:22px;margin-left:auto;align-items:center}
+  .nav-links a{color:var(--muted);font-size:14.5px;font-weight:500}
+  .nav-links a:hover{color:var(--text);text-decoration:none}
+  .nav-links a.active{color:var(--accent)}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;padding:11px 20px;font-size:15px;font-weight:600;border:1px solid transparent;cursor:pointer;transition:transform .12s ease,background .12s ease,border-color .12s ease}
+  .btn:hover{text-decoration:none;transform:translateY(-1px)}
+  .btn:disabled{opacity:.6;cursor:wait;transform:none}
+  .btn-primary{background:var(--accent);color:var(--accent-ink)}
+  .btn-primary:hover{background:#4dedc0}
+  .btn-ghost{background:transparent;color:var(--text);border-color:var(--line-strong)}
+  .btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+  .btn-sm{padding:8px 14px;font-size:14px}
+  .btn-block{width:100%}
+
+  /* ---------- Hero ---------- */
+  .hero{padding:84px 0 72px;display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border:1px solid rgba(60,224,176,.25);border-radius:999px;padding:6px 14px;margin-bottom:22px}
+  .hero h1{font-size:clamp(34px,4.6vw,54px);margin-bottom:18px}
+  .hero h1 em{font-style:normal;color:var(--accent)}
+  .hero p.lede{color:var(--muted);font-size:18px;max-width:46ch;margin-bottom:30px}
+  .hero-ctas{display:flex;gap:14px;flex-wrap:wrap}
+  .hero-note{margin-top:16px;font-size:13.5px;color:var(--muted)}
+
+  /* Receipt demo — the signature element */
+  .scan-card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 30px 60px rgba(2,6,17,.5)}
+  .scan-flag{position:absolute;top:14px;right:14px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);border:1px solid rgba(243,182,76,.4);background:rgba(243,182,76,.1);border-radius:999px;padding:4px 10px}
+  .receipt{background:#f5f2ea;color:#26313f;border-radius:10px;padding:18px 18px 14px;font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-size:12.5px;line-height:1.7;position:relative;overflow:hidden;max-width:300px;margin:0 auto}
+  .receipt::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:10px;background:radial-gradient(circle at 8px -2px, transparent 7px, #f5f2ea 8px);background-size:16px 12px}
+  .receipt .r-head{text-align:center;font-weight:700;letter-spacing:.05em;margin-bottom:8px}
+  .receipt .r-row{display:flex;justify-content:space-between;gap:12px}
+  .receipt .r-total{border-top:1px dashed #9aa4ae;margin-top:8px;padding-top:8px;font-weight:700}
+  .scan-line{position:absolute;left:6px;right:6px;height:34px;border-radius:6px;background:linear-gradient(180deg,rgba(60,224,176,0),rgba(60,224,176,.28),rgba(60,224,176,0));border-top:1px solid rgba(60,224,176,.7);animation:sweep 3.2s ease-in-out infinite;pointer-events:none}
+  @keyframes sweep{0%,100%{top:8%}50%{top:78%}}
+  .scan-out{margin-top:20px;display:grid;gap:9px}
+  .scan-pill{display:flex;justify-content:space-between;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13.5px}
+  .scan-pill b{font-weight:600}
+  .scan-pill .tag{font-size:11.5px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px;font-weight:600}
+  .conf{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:var(--muted)}
+  .conf-bar{flex:1;height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+  .conf-bar i{display:block;height:100%;width:96%;background:linear-gradient(90deg,var(--accent),#22b3d6);border-radius:99px}
+
+  /* ---------- Sections ---------- */
+  section{padding:72px 0}
+  .sec-head{max-width:620px;margin-bottom:44px}
+  .sec-head h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:12px}
+  .sec-head p{color:var(--muted);font-size:17px}
+  .kicker{font-size:12.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:12px}
+
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:24px;transition:border-color .15s ease,transform .15s ease}
+  .card:hover{border-color:var(--line-strong)}
+  .card .icon{width:40px;height:40px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:19px;margin-bottom:16px}
+  .card h3{font-size:17.5px;margin-bottom:8px}
+  .card p{color:var(--muted);font-size:14.5px}
+
+  /* Roadmap / business suite */
+  .roadmap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:30px}
+  .roadmap-list{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
+  .roadmap-item{border:1px dashed var(--line-strong);border-radius:12px;padding:18px;background:rgba(255,255,255,.015)}
+  .roadmap-item h4{font-size:15.5px;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .roadmap-item p{font-size:13.5px;color:var(--muted)}
+  .badge-soon{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--amber);border:1px solid rgba(243,182,76,.4);background:rgba(243,182,76,.1);border-radius:999px;padding:2.5px 8px}
+
+  /* FAQ */
+  .faq{max-width:760px}
+  .faq details{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:10px;overflow:hidden}
+  .faq summary{cursor:pointer;list-style:none;padding:18px 20px;font-family:var(--display);font-weight:600;font-size:16.5px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{content:"+";font-size:20px;color:var(--accent);transition:transform .15s ease;flex-shrink:0}
+  .faq details[open] summary::after{transform:rotate(45deg)}
+  .faq .faq-a{padding:0 20px 18px;color:var(--muted);font-size:15px;max-width:64ch}
+
+  /* Pricing */
+  .toggle-row{display:flex;align-items:center;gap:14px;margin:26px 0 40px}
+  .bill-toggle{position:relative;width:52px;height:28px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line-strong);cursor:pointer;padding:0}
+  .bill-toggle i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--accent);transition:left .15s ease}
+  .bill-toggle[aria-checked="true"] i{left:27px}
+  .toggle-row span{font-size:15px;color:var(--muted);font-weight:500}
+  .toggle-row span.on{color:var(--text)}
+  .save-chip{font-size:12px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 10px}
+  .tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;align-items:stretch}
+  .tier{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;display:flex;flex-direction:column;position:relative}
+  .tier.popular{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 24px 48px rgba(60,224,176,.07)}
+  .pop-tag{position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:var(--accent);color:var(--accent-ink);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:5px 14px;white-space:nowrap}
+  .tier h3{font-size:19px;margin-bottom:6px}
+  .tier .tier-sub{color:var(--muted);font-size:13.5px;margin-bottom:20px;min-height:40px}
+  .price{font-family:var(--display);font-size:40px;font-weight:700;line-height:1}
+  .price small{font-size:14px;color:var(--muted);font-weight:500;font-family:var(--body)}
+  .price-note{font-size:12.5px;color:var(--muted);margin:6px 0 22px;min-height:19px}
+  .tier ul{list-style:none;margin:0 0 26px;display:grid;gap:10px}
+  .tier li{font-size:14.5px;color:var(--muted);padding-left:26px;position:relative}
+  .tier li::before{content:"✓";position:absolute;left:0;color:var(--accent);font-weight:700}
+  .tier .btn{margin-top:auto}
+
+  /* Forms */
+  .form-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:32px;max-width:460px}
+  .field{margin-bottom:18px}
+  .field label{display:block;font-size:13.5px;font-weight:600;margin-bottom:7px}
+  .field input,.field textarea,.field select{width:100%;background:var(--bg);border:1px solid var(--line-strong);border-radius:10px;color:var(--text);padding:11px 14px;font-size:15px;font-family:var(--body)}
+  .field input:focus,.field textarea:focus{outline:none;border-color:var(--accent)}
+  .field .err{display:none;color:var(--danger);font-size:12.5px;margin-top:6px}
+  .field.invalid input,.field.invalid textarea{border-color:var(--danger)}
+  .field.invalid .err{display:block}
+  .form-msg{display:none;border-radius:10px;padding:12px 16px;font-size:14px;margin-bottom:18px}
+  .form-msg.ok{display:block;background:var(--accent-soft);border:1px solid rgba(60,224,176,.35);color:var(--accent)}
+  .form-msg.bad{display:block;background:rgba(255,125,125,.08);border:1px solid rgba(255,125,125,.35);color:var(--danger)}
+  .spinner{width:15px;height:15px;border:2px solid rgba(5,43,33,.35);border-top-color:var(--accent-ink);border-radius:50%;display:inline-block;animation:spin .7s linear infinite;vertical-align:-2px}
+  .btn-ghost .spinner{border-color:rgba(231,237,248,.3);border-top-color:var(--text)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* Auth */
+  .auth-wrap{max-width:440px;margin:64px auto;padding:0 20px 80px}
+  .auth-tabs{display:flex;gap:6px;background:var(--surface-2);border-radius:10px;padding:5px;margin-bottom:24px}
+  .auth-tabs button{flex:1;border:0;background:transparent;color:var(--muted);font-size:14px;font-weight:600;padding:9px;border-radius:8px;cursor:pointer}
+  .auth-tabs button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  .divider{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:12.5px;margin:20px 0}
+  .divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--line)}
+  .demo-hint{font-size:12.5px;color:var(--muted);background:var(--surface-2);border-radius:8px;padding:9px 12px;margin-top:16px}
+  .demo-hint code{color:var(--accent);font-size:12px}
+
+  /* Page shells */
+  .page-head{padding:72px 0 12px}
+  .page-head h1{font-size:clamp(30px,4vw,44px);margin-bottom:14px}
+  .page-head p{color:var(--muted);font-size:17px;max-width:56ch}
+  .legal{max-width:720px;padding-bottom:80px;color:var(--muted)}
+  .legal h2{font-size:20px;color:var(--text);margin:34px 0 10px}
+  .legal p,.legal li{font-size:15px}
+  .legal ul{padding-left:22px;margin-top:8px}
+
+  .contact-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px;padding:40px 0 90px;align-items:start}
+  .contact-aside .card{margin-bottom:14px}
+
+  /* Dashboard */
+  .dash{padding:44px 0 90px}
+  .dash-top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:28px}
+  .stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:28px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .stat .s-label{font-size:12.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .stat .s-val{font-family:var(--display);font-size:30px;font-weight:700;margin-top:6px}
+  .dash-grid{display:grid;grid-template-columns:1.25fr .75fr;gap:18px;align-items:start}
+  .table{width:100%;border-collapse:collapse;font-size:14.5px}
+  .table th{text-align:left;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.07em;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .table td{padding:12px;border-bottom:1px solid var(--line)}
+  .table tr:last-child td{border-bottom:0}
+  .cat-chip{font-size:12px;font-weight:600;border-radius:6px;padding:2px 9px;background:var(--accent-soft);color:var(--accent)}
+  .del-btn{background:none;border:0;color:var(--muted);cursor:pointer;font-size:16px;padding:4px}
+  .del-btn:hover{color:var(--danger)}
+  .bars{display:grid;gap:12px;margin-top:16px}
+  .bar-row{display:grid;grid-template-columns:92px 1fr 64px;gap:10px;align-items:center;font-size:13px}
+  .bar-row .b-track{height:9px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+  .bar-row .b-fill{height:100%;background:linear-gradient(90deg,var(--accent),#22b3d6);border-radius:99px}
+  .bar-row .b-amt{text-align:right;color:var(--muted)}
+  .empty{color:var(--muted);font-size:14.5px;padding:22px;text-align:center}
+
+  footer{border-top:1px solid var(--line);padding:44px 0;color:var(--muted);font-size:14px}
+  .foot-inner{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .foot-links{display:flex;gap:20px;flex-wrap:wrap}
+  .foot-links a{color:var(--muted)}
+  .foot-links a:hover{color:var(--text)}
+
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+  @media (max-width:900px){
+    .hero{grid-template-columns:1fr;padding-top:52px;gap:44px}
+    .grid-3,.tiers,.stat-row,.roadmap-list{grid-template-columns:1fr}
+    .tier.popular{order:-1}
+    .contact-grid,.dash-grid{grid-template-columns:1fr}
+    .nav-links{gap:14px}
+    .nav-links a.hide-m{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="logo" href="#/"><span class="logo-mark">K</span>Kyvo</a>
+    <nav class="nav-links" id="navLinks" aria-label="Main">
+      <a href="#/#features" class="hide-m">Features</a>
+      <a href="#/pricing" data-route="/pricing">Pricing</a>
+      <a href="#/#faq" class="hide-m">FAQ</a>
+      <a href="#/support" data-route="/support" class="hide-m">Support</a>
+      <a href="#/contact" data-route="/contact" class="hide-m">Contact</a>
+      <span id="navAuthSlot"></span>
+    </nav>
+  </div>
+</header>
+
+<main id="app"></main>
+
+<footer>
+  <div class="wrap foot-inner">
+    <div>© 2026 Kyvo (Pty) Ltd — Trace every rand, effortlessly.</div>
+    <div class="foot-links">
+      <a href="#/pricing">Pricing</a>
+      <a href="#/support">Support</a>
+      <a href="#/contact">Contact</a>
+      <a href="#/terms">Terms</a>
+      <a href="#/privacy">Privacy</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+"use strict";
+
+/* =========================================================
+   State (in-memory — swap for Supabase in production)
+   ========================================================= */
+const store = {
+  user: null,
+  billing: "monthly",
+  users: new Map([
+    ["demo@kyvo.app", { name: "Demo User", password: "demo1234", provider: "email" }]
+  ]),
+  expenses: [
+    { id: 1, date: "2026-06-28", merchant: "Woolworths Food", category: "Groceries", amount: 642.30 },
+    { id: 2, date: "2026-06-30", merchant: "Vida e Caffè", category: "Eating out", amount: 58.00 },
+    { id: 3, date: "2026-07-01", merchant: "Engen Garage", category: "Transport", amount: 850.00 },
+    { id: 4, date: "2026-07-02", merchant: "Takealot", category: "Office", amount: 1249.99 }
+  ],
+  nextId: 5
+};
+
+const CATEGORIES = ["Groceries", "Eating out", "Transport", "Office", "Utilities", "Software", "Other"];
+
+/* =========================================================
+   Helpers
+   ========================================================= */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function money(n) {
+  const fixed = n.toFixed(2);
+  const [int, dec] = fixed.split(".");
+  return "R" + int.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + dec;
+}
+function validEmail(v) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
+}
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function luhnValid(numStr) {
+  const digits = numStr.replace(/\s+/g, "");
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  let sum = 0, dbl = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let d = +digits[i];
+    if (dbl) { d *= 2; if (d > 9) d -= 9; }
+    sum += d; dbl = !dbl;
+  }
+  return sum % 10 === 0;
+}
+
+/* Simulated payment processor (Stripe test-card conventions).
+   In production, replace with a call to your server that creates a
+   Stripe/PayFast checkout session — card details must never touch
+   your own frontend code outside the processor's elements. */
+async function fakeCharge({ number }) {
+  await delay(1300);
+  const clean = number.replace(/\s+/g, "");
+  if (clean.endsWith("0002")) {
+    const e = new Error("Your card was declined. Try a different card or contact your bank.");
+    e.code = "card_declined";
+    throw e;
+  }
+  return { ok: true, id: "ch_" + Math.random().toString(36).slice(2, 10) };
+}
+
+/* Simulated backend calls. In production, point these at a
+   Supabase edge function / Resend endpoint. */
+async function fakeSend(payload) {
+  await delay(900);
+  if (payload && /\bfail\b/i.test(payload.message || "")) {
+    throw new Error("The message service is temporarily unavailable. Please try again in a minute.");
+  }
+  return { ok: true };
+}
+
+/* =========================================================
+   Per-route SEO meta
+   ========================================================= */
+const META = {
+  "/": {
+    title: "Kyvo — Trace every rand, effortlessly",
+    desc: "Kyvo turns receipts into clean, categorised expense records with AI. Track spending, prep for tax season and stay on budget."
+  },
+  "/pricing": {
+    title: "Pricing — Kyvo",
+    desc: "Simple plans for individuals and businesses. Start free, upgrade to Pro for unlimited AI receipt scans, or run your whole team on Business."
+  },
+  "/auth": {
+    title: "Sign in or create an account — Kyvo",
+    desc: "Sign in to Kyvo with email or Google to scan receipts, track expenses and export tax-ready reports."
+  },
+  "/contact": {
+    title: "Contact us — Kyvo",
+    desc: "Questions about Kyvo? Send our team a message and we'll reply within one business day."
+  },
+  "/support": {
+    title: "Support — Kyvo",
+    desc: "Help with receipt scanning, exports, billing and your Kyvo account. Browse common answers or contact support."
+  },
+  "/terms": {
+    title: "Terms of Service — Kyvo",
+    desc: "The terms that govern your use of Kyvo's expense tracking and AI receipt scanning service."
+  },
+  "/privacy": {
+    title: "Privacy Policy — Kyvo",
+    desc: "How Kyvo collects, uses, encrypts and protects your financial data — and the choices you have."
+  },
+  "/app": {
+    title: "Dashboard — Kyvo",
+    desc: "Your Kyvo expense dashboard: totals, categories and scanned receipts."
+  },
+  "/checkout": {
+    title: "Checkout — Kyvo",
+    desc: "Start your Kyvo subscription. 14-day free trial on all paid plans, cancel anytime."
+  }
+};
+
+function setMeta(path) {
+  const m = META[path] || META["/"];
+  document.title = m.title;
+  const pairs = [
+    ['meta[name="description"]', m.desc],
+    ['meta[property="og:title"]', m.title],
+    ['meta[property="og:description"]', m.desc]
+  ];
+  for (const [sel, val] of pairs) {
+    const el = document.querySelector(sel);
+    if (el) el.setAttribute("content", val);
+  }
+  const og = document.querySelector('meta[property="og:image"]');
+  if (og) og.setAttribute("content", "https://kyvo.app/og" + (path === "/" ? "/home" : path) + ".png");
+}
+
+/* =========================================================
+   Pages
+   ========================================================= */
+const FAQS = [
+  {
+    q: "How does AI receipt scanning work?",
+    a: "Snap a photo or upload a receipt and Kyvo's vision model reads the merchant, date, line items, VAT and total in a couple of seconds. Each field comes with a confidence score, and anything below our threshold is flagged for a quick one-tap review before it lands in your records."
+  },
+  {
+    q: "Can I use Kyvo for tax submissions?",
+    a: "Kyvo keeps every receipt image attached to its transaction and exports SARS-friendly CSV and PDF summaries grouped by category and VAT. It's built to make provisional and annual submissions painless, though we always recommend a registered tax practitioner reviews your final return."
+  },
+  {
+    q: "Is there a free plan?",
+    a: "Yes — the Free plan includes 20 AI receipt scans per month, unlimited manual expenses and basic category reports, forever. You only need Pro when you want unlimited scans, exports and multi-currency support."
+  },
+  {
+    q: "Which currencies are supported?",
+    a: "Kyvo supports 150+ currencies with ZAR, USD, EUR and GBP as first-class defaults. Foreign receipts are converted at the daily rate on the transaction date, and both the original and converted amounts are kept on record."
+  },
+  {
+    q: "How is my data secured?",
+    a: "Your data is encrypted in transit with TLS 1.3 and at rest with AES-256, hosted in SOC 2-compliant data centres. We never sell your data, staff access is audited, and you can export or permanently delete everything from Settings at any time."
+  }
+];
+
+const FEATURES = [
+  { icon: "⌁", h: "AI receipt scanning", p: "Photograph any receipt and get merchant, date, VAT and line items extracted in seconds — with a confidence score on every field." },
+  { icon: "▦", h: "Smart categories", p: "Expenses auto-sort into categories that learn from your corrections, so month two is tidier than month one." },
+  { icon: "⇲", h: "Tax-ready exports", p: "One click produces SARS-friendly CSV and PDF reports with receipt images attached to every transaction." },
+  { icon: "◔", h: "Budgets & alerts", p: "Set monthly limits per category and get a nudge at 80% — before the overspend, not after." },
+  { icon: "◈", h: "Multi-currency", p: "150+ currencies, converted at the daily rate on the transaction date. Originals are always kept." },
+  { icon: "⚲", h: "Search everything", p: "Find that parking receipt from March by merchant, amount, category or even words printed on the receipt." }
+];
+
+function pageHome() {
+  return `
+  <section class="wrap hero" aria-label="Intro">
+    <div>
+      <span class="eyebrow">AI expense tracking</span>
+      <h1>Trace every rand, <em>effortlessly</em>.</h1>
+      <p class="lede">Kyvo turns crumpled receipts into clean, categorised records. Snap, scan, done — and when tax season comes, your books are already in order.</p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="#/auth">Start free — no card needed</a>
+        <a class="btn btn-ghost" href="#/pricing">See pricing</a>
+      </div>
+      <p class="hero-note">Free plan includes 20 AI scans a month, forever.</p>
+    </div>
+    <div class="scan-card" aria-label="Example of a scanned receipt">
+      <span class="scan-flag" title="This demo is illustrative, not a live scan">Example</span>
+      <div class="receipt">
+        <div class="scan-line" aria-hidden="true"></div>
+        <div class="r-head">WOOLWORTHS FOOD<br>V&amp;A WATERFRONT</div>
+        <div class="r-row"><span>Sourdough loaf</span><span>44.99</span></div>
+        <div class="r-row"><span>Free range eggs 12s</span><span>62.99</span></div>
+        <div class="r-row"><span>Oat milk 1L</span><span>39.99</span></div>
+        <div class="r-row"><span>Blueberries 250g</span><span>54.99</span></div>
+        <div class="r-row r-total"><span>TOTAL</span><span>R202.96</span></div>
+      </div>
+      <div class="scan-out">
+        <div class="scan-pill"><span>Merchant</span><b>Woolworths Food</b></div>
+        <div class="scan-pill"><span>Category</span><span class="tag">Groceries</span></div>
+        <div class="scan-pill"><span>Total incl. VAT</span><b>R202.96</b></div>
+      </div>
+      <div class="conf">
+        <span>AI confidence</span>
+        <div class="conf-bar"><i></i></div>
+        <b style="color:var(--text)">96%</b>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="features">
+    <div class="sec-head">
+      <span class="kicker">Available today</span>
+      <h2>Everything you need to stay on top of spending</h2>
+      <p>Every feature below ships on all plans today — no waitlists, no asterisks.</p>
+    </div>
+    <div class="grid-3" id="featuresGrid">
+      ${FEATURES.map(f => `
+        <div class="card">
+          <div class="icon" aria-hidden="true">${f.icon}</div>
+          <h3>${esc(f.h)}</h3>
+          <p>${esc(f.p)}</p>
+        </div>`).join("")}
+    </div>
+  </section>
+
+  <section class="wrap" id="roadmap">
+    <div class="roadmap">
+      <span class="kicker">Kyvo business suite — roadmap</span>
+      <h2 style="font-size:26px">What we're building next</h2>
+      <p style="color:var(--muted);margin-top:8px;max-width:60ch">These are in active development for Business plan customers. They're not available yet — the badge means what it says.</p>
+      <div class="roadmap-list">
+        <div class="roadmap-item">
+          <h4>Bank &amp; card sync <span class="badge-soon">Coming soon</span></h4>
+          <p>Connect your bank and cards to import transactions automatically and match them to scanned receipts.</p>
+        </div>
+        <div class="roadmap-item">
+          <h4>Team approvals <span class="badge-soon">Coming soon</span></h4>
+          <p>Submit, review and approve team expenses with an audit trail built for finance leads.</p>
+        </div>
+        <div class="roadmap-item">
+          <h4>Accounting integrations <span class="badge-soon">Coming soon</span></h4>
+          <p>Two-way sync with Xero and Sage so your ledger and your receipts never drift apart.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="faq">
+    <div class="sec-head">
+      <span class="kicker">FAQ</span>
+      <h2>Questions, answered</h2>
+    </div>
+    <div class="faq">
+      ${FAQS.map(f => `
+        <details>
+          <summary>${esc(f.q)}</summary>
+          <div class="faq-a">${esc(f.a)}</div>
+        </details>`).join("")}
+      <p style="color:var(--muted);font-size:14.5px;margin-top:18px">Still curious? <a href="#/contact">Talk to us</a> — we reply within a business day.</p>
+    </div>
+  </section>
+
+  <section class="wrap" style="padding-bottom:96px">
+    <div class="roadmap" style="text-align:center;padding:48px 30px">
+      <h2 style="font-size:clamp(24px,3vw,32px)">Your receipts have somewhere to be.</h2>
+      <p style="color:var(--muted);margin:12px auto 26px;max-width:44ch">Start on the free plan and scan your first receipt in under a minute.</p>
+      <a class="btn btn-primary" href="#/auth">Create your free account</a>
+    </div>
+  </section>`;
+}
+
+/* ---------- Pricing ---------- */
+const TIERS = [
+  {
+    id: "free", name: "Free", sub: "For getting your personal spending under control.",
+    monthly: 0, annual: 0,
+    features: ["20 AI receipt scans / month", "Unlimited manual expenses", "Smart categories", "Basic monthly reports", "1 user"],
+    cta: "Start free", popular: false
+  },
+  {
+    id: "pro", name: "Pro", sub: "For freelancers and side-hustlers who claim every deduction.",
+    monthly: 99, annual: 79,
+    features: ["Unlimited AI receipt scans", "Tax-ready CSV & PDF exports", "Budgets & overspend alerts", "Multi-currency (150+)", "Full receipt search", "Priority email support"],
+    cta: "Start Pro free for 14 days", popular: true
+  },
+  {
+    id: "business", name: "Business", sub: "For teams that need shared visibility and controls.",
+    monthly: 249, annual: 199,
+    features: ["Everything in Pro", "Up to 10 team members", "Shared workspaces & roles", "Consolidated team reports", "Early access to bank & card sync", "Dedicated onboarding"],
+    cta: "Start Business trial", popular: false
+  }
+];
+
+function pricePer(t) {
+  return store.billing === "annual" ? t.annual : t.monthly;
+}
+
+function pageWrapPricing() {
+  const annual = store.billing === "annual";
+  return `
+  <div class="wrap page-head">
+    <span class="kicker">Pricing</span>
+    <h1>Simple plans. No spreadsheets required.</h1>
+    <p>Start free and upgrade when the receipts pile up. Every paid plan comes with a 14-day free trial — no card needed to begin.</p>
+    <div class="toggle-row">
+      <span id="lblMonthly" class="${annual ? "" : "on"}">Monthly</span>
+      <button type="button" class="bill-toggle" id="billToggle" role="switch" aria-checked="${annual}" aria-label="Bill annually"><i></i></button>
+      <span id="lblAnnual" class="${annual ? "on" : ""}">Annual</span>
+      <span class="save-chip">Save 20%</span>
+    </div>
+  </div>
+  <div class="wrap" style="padding-bottom:90px">
+    <div class="tiers" id="tiers">
+      ${TIERS.map(t => `
+        <div class="tier ${t.popular ? "popular" : ""}" data-tier="${t.id}">
+          ${t.popular ? '<span class="pop-tag">Most popular</span>' : ""}
+          <h3>${esc(t.name)}</h3>
+          <p class="tier-sub">${esc(t.sub)}</p>
+          <div class="price" data-price>${pricePer(t) === 0 ? "R0" : money(pricePer(t)).replace(".00","")}<small> / month</small></div>
+          <p class="price-note" data-note>${priceNote(t)}</p>
+          <ul>${t.features.map(f => `<li>${esc(f)}</li>`).join("")}</ul>
+          <a class="btn ${t.popular ? "btn-primary" : "btn-ghost"} btn-block" href="${t.monthly === 0 ? "#/auth" : "#/checkout?plan=" + t.id}">${esc(t.cta)}</a>
+        </div>`).join("")}
+    </div>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:26px">Prices in ZAR, VAT inclusive. Annual plans are billed once a year at the discounted monthly rate. Cancel anytime — your data stays exportable on the Free plan.</p>
+  </div>`;
+}
+
+function priceNote(t) {
+  if (t.monthly === 0) return "Free forever";
+  return store.billing === "annual"
+    ? `Billed annually (${money(t.annual * 12).replace(".00","")}/year)`
+    : "Billed monthly";
+}
+
+function initPricing() {
+  const toggle = document.getElementById("billToggle");
+  if (!toggle) return;
+  toggle.addEventListener("click", () => {
+    store.billing = store.billing === "monthly" ? "annual" : "monthly";
+    const annual = store.billing === "annual";
+    toggle.setAttribute("aria-checked", String(annual));
+    document.getElementById("lblMonthly").classList.toggle("on", !annual);
+    document.getElementById("lblAnnual").classList.toggle("on", annual);
+    TIERS.forEach(t => {
+      const el = document.querySelector(`[data-tier="${t.id}"]`);
+      if (!el) return;
+      const p = pricePer(t);
+      el.querySelector("[data-price]").innerHTML = (p === 0 ? "R0" : money(p).replace(".00","")) + "<small> / month</small>";
+      el.querySelector("[data-note]").textContent = priceNote(t);
+    });
+  });
+}
+
+/* ---------- Auth ---------- */
+function pageAuth() {
+  return `
+  <div class="auth-wrap">
+    <div style="text-align:center;margin-bottom:26px">
+      <h1 style="font-size:28px;margin-bottom:8px">Welcome to Kyvo</h1>
+      <p style="color:var(--muted);font-size:15px">Sign in or create an account to start scanning.</p>
+    </div>
+    <div class="form-card" style="max-width:none">
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="tabIn" class="on" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" id="tabUp" role="tab" aria-selected="false">Create account</button>
+      </div>
+
+      <div id="authMsg" class="form-msg" role="alert"></div>
+
+      <button type="button" class="btn btn-ghost btn-block" id="googleBtn">
+        <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4.1 5.5l6.2 5.2C41 35.4 44 30.2 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+        Continue with Google
+      </button>
+      <div class="divider">or use email</div>
+
+      <form id="authForm" novalidate>
+        <div class="field" id="fName" hidden>
+          <label for="name">Your name</label>
+          <input id="name" type="text" autocomplete="name" placeholder="Thandi Nkosi">
+          <div class="err">Please enter your name.</div>
+        </div>
+        <div class="field" id="fEmail">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+          <div class="err">Enter a valid email address.</div>
+        </div>
+        <div class="field" id="fPass">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" placeholder="••••••••">
+          <div class="err">Password must be at least 8 characters.</div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="authSubmit">Sign in</button>
+      </form>
+
+      <p style="margin-top:14px;font-size:13.5px;text-align:center">
+        <a href="#" id="resetLink">Forgot your password?</a>
+      </p>
+
+      <div class="demo-hint">
+        Demo build — accounts live in memory only. Try <code>demo@kyvo.app</code> / <code>demo1234</code>, or create your own. In production this connects to Supabase Auth with Google OAuth.
+      </div>
+    </div>
+  </div>`;
+}
+
+function initAuth() {
+  let mode = "in"; // in | up | reset
+  const form = document.getElementById("authForm");
+  const tabs = { in: document.getElementById("tabIn"), up: document.getElementById("tabUp") };
+  const msg = document.getElementById("authMsg");
+  const submit = document.getElementById("authSubmit");
+  const fName = document.getElementById("fName");
+  const fPass = document.getElementById("fPass");
+
+  function say(kind, text) {
+    msg.className = "form-msg " + kind;
+    msg.textContent = text;
+  }
+  function clearMsg() { msg.className = "form-msg"; msg.textContent = ""; }
+
+  function setMode(m) {
+    mode = m;
+    clearMsg();
+    ["fName","fEmail","fPass"].forEach(id => document.getElementById(id).classList.remove("invalid"));
+    tabs.in.classList.toggle("on", m === "in");
+    tabs.up.classList.toggle("on", m === "up");
+    tabs.in.setAttribute("aria-selected", String(m === "in"));
+    tabs.up.setAttribute("aria-selected", String(m === "up"));
+    fName.hidden = m !== "up";
+    fPass.hidden = m === "reset";
+    submit.textContent = m === "in" ? "Sign in" : m === "up" ? "Create account" : "Email me a reset link";
+    document.getElementById("password").setAttribute("autocomplete", m === "up" ? "new-password" : "current-password");
+  }
+
+  tabs.in.addEventListener("click", () => setMode("in"));
+  tabs.up.addEventListener("click", () => setMode("up"));
+  document.getElementById("resetLink").addEventListener("click", e => {
+    e.preventDefault();
+    setMode("reset");
+    say("ok", "Enter your email and we'll send a password reset link.");
+  });
+
+  document.getElementById("googleBtn").addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Connecting to Google…';
+    try {
+      await delay(1100);
+      signIn({ email: "google.user@gmail.com", name: "Google User" });
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = "Continue with Google";
+      say("bad", "Google sign-in failed. Check your connection and try again.");
+    }
+  });
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    clearMsg();
+    const email = document.getElementById("email").value.trim().toLowerCase();
+    const pass = document.getElementById("password").value;
+    const name = document.getElementById("name").value.trim();
+
+    let bad = false;
+    document.getElementById("fEmail").classList.toggle("invalid", !validEmail(email));
+    if (!validEmail(email)) bad = true;
+    if (mode !== "reset") {
+      const passBad = pass.length < 8;
+      fPass.classList.toggle("invalid", passBad);
+      if (passBad) bad = true;
+    }
+    if (mode === "up") {
+      fName.classList.toggle("invalid", !name);
+      if (!name) bad = true;
+    }
+    if (bad) return;
+
+    submit.disabled = true;
+    const oldLabel = submit.textContent;
+    submit.innerHTML = '<span class="spinner"></span> ' + (mode === "in" ? "Signing in…" : mode === "up" ? "Creating account…" : "Sending…");
+
+    try {
+      await delay(800); // simulated network
+      if (mode === "reset") {
+        say("ok", "If an account exists for " + email + ", a reset link is on its way. Check your inbox.");
+        setModeSoft();
+      } else if (mode === "in") {
+        const u = store.users.get(email);
+        if (!u) { say("bad", "No account found for that email. Create one instead?"); }
+        else if (u.password !== pass) { say("bad", "Incorrect password. Try again, or use the reset link below."); }
+        else { signIn({ email, name: u.name }); return; }
+      } else {
+        if (store.users.has(email)) {
+          say("bad", "An account with this email already exists. Sign in instead.");
+        } else {
+          store.users.set(email, { name, password: pass, provider: "email" });
+          signIn({ email, name });
+          return;
+        }
+      }
+    } catch (err) {
+      say("bad", "Network error — we couldn't reach the server. Please try again.");
+    }
+    submit.disabled = false;
+    submit.textContent = oldLabel;
+
+    function setModeSoft(){ /* stay on reset view so user sees confirmation */ }
+  });
+}
+
+function signIn(user) {
+  let acct = store.users.get(user.email);
+  if (!acct) { // first OAuth sign-in — create the account record
+    acct = { name: user.name, provider: "google", plan: null };
+    store.users.set(user.email, acct);
+  }
+  store.user = { ...user, plan: acct.plan || null };
+  renderNavAuth();
+  if (store.pendingHash) {
+    const h = store.pendingHash;
+    store.pendingHash = null;
+    location.hash = h;
+  } else {
+    location.hash = "#/app";
+  }
+}
+function signOut() {
+  store.user = null;
+  store.pendingHash = null;
+  renderNavAuth();
+  location.hash = "#/";
+}
+
+/* ---------- Contact ---------- */
+function pageContact() {
+  return `
+  <div class="wrap page-head">
+    <span class="kicker">Contact</span>
+    <h1>Talk to a human</h1>
+    <p>Sales questions, feedback or press — send a message and we'll reply within one business day.</p>
+  </div>
+  <div class="wrap contact-grid">
+    <div class="form-card" style="max-width:none">
+      <div id="contactMsg" class="form-msg" role="alert"></div>
+      <form id="contactForm" novalidate>
+        <div class="field" id="cfName">
+          <label for="cName">Name</label>
+          <input id="cName" type="text" autocomplete="name" placeholder="Your name">
+          <div class="err">Please tell us your name.</div>
+        </div>
+        <div class="field" id="cfEmail">
+          <label for="cEmail">Email</label>
+          <input id="cEmail" type="email" autocomplete="email" placeholder="you@example.com">
+          <div class="err">Enter a valid email so we can reply.</div>
+        </div>
+        <div class="field" id="cfMsg">
+          <label for="cMsg">Message</label>
+          <textarea id="cMsg" rows="5" placeholder="How can we help?"></textarea>
+          <div class="err">Message can't be empty.</div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="contactSubmit">Send message</button>
+      </form>
+      <p style="color:var(--muted);font-size:12.5px;margin-top:14px">Demo build: submissions are simulated. In production this form posts to a Supabase edge function that relays via Resend.</p>
+    </div>
+    <div class="contact-aside">
+      <div class="card"><h3>Support</h3><p>Already a customer? The <a href="#/support">support page</a> covers scans, exports and billing.</p></div>
+      <div class="card"><h3>Email</h3><p>Prefer your own inbox? Write to <a href="mailto:hello@kyvo.app">hello@kyvo.app</a>.</p></div>
+      <div class="card"><h3>Office</h3><p>Kyvo (Pty) Ltd<br>12 Bree Street, Cape Town 8001<br>South Africa</p></div>
+    </div>
+  </div>`;
+}
+
+function initContact() {
+  const form = document.getElementById("contactForm");
+  if (!form) return;
+  const msg = document.getElementById("contactMsg");
+  const submit = document.getElementById("contactSubmit");
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    msg.className = "form-msg"; msg.textContent = "";
+    const name = document.getElementById("cName").value.trim();
+    const email = document.getElementById("cEmail").value.trim();
+    const body = document.getElementById("cMsg").value.trim();
+
+    let bad = false;
+    document.getElementById("cfName").classList.toggle("invalid", !name); if (!name) bad = true;
+    document.getElementById("cfEmail").classList.toggle("invalid", !validEmail(email)); if (!validEmail(email)) bad = true;
+    document.getElementById("cfMsg").classList.toggle("invalid", !body); if (!body) bad = true;
+    if (bad) return;
+
+    submit.disabled = true;
+    submit.innerHTML = '<span class="spinner"></span> Sending…';
+    try {
+      await fakeSend({ name, email, message: body });
+      msg.className = "form-msg ok";
+      msg.textContent = "Message sent — thanks, " + name + ". We'll reply to " + email + " within one business day.";
+      form.reset();
+    } catch (err) {
+      msg.className = "form-msg bad";
+      msg.textContent = err.message || "Something went wrong sending your message. Please try again.";
+    }
+    submit.disabled = false;
+    submit.textContent = "Send message";
+  });
+}
+
+/* ---------- Support ---------- */
+function pageSupport() {
+  const topics = [
+    { h: "Scanning receipts", p: "Blurry photo? Retake in good light and hold the phone flat. Kyvo flags any field under 90% confidence for a one-tap fix." },
+    { h: "Exports & tax reports", p: "Go to Reports → Export to download CSV or PDF summaries by date range and category, with receipt images bundled in." },
+    { h: "Billing & plans", p: "Upgrade, downgrade or cancel anytime under Settings → Billing. Downgrading keeps all your data readable and exportable." },
+    { h: "Account & sign-in", p: "Use the password reset link on the sign-in page. Google-linked accounts can add a password from Settings → Security." },
+    { h: "Data & privacy", p: "Export or permanently delete your data from Settings → Data. Deletion is irreversible and completes within 30 days." },
+    { h: "Something else?", p: "Our team answers within one business day — usually much faster on weekdays." }
+  ];
+  return `
+  <div class="wrap page-head">
+    <span class="kicker">Support</span>
+    <h1>How can we help?</h1>
+    <p>Quick answers to the most common questions. Can't find yours? <a href="#/contact">Contact us</a>.</p>
+  </div>
+  <div class="wrap" style="padding:36px 0 90px">
+    <div class="grid-3">
+      ${topics.map(t => `<div class="card"><h3>${esc(t.h)}</h3><p>${esc(t.p)}</p></div>`).join("")}
+    </div>
+  </div>`;
+}
+
+/* ---------- Legal ---------- */
+function pageTerms() {
+  return `
+  <div class="wrap page-head">
+    <span class="kicker">Legal</span>
+    <h1>Terms of Service</h1>
+    <p>Effective 1 July 2026 · Kyvo (Pty) Ltd, Cape Town, South Africa</p>
+  </div>
+  <div class="wrap legal">
+    <h2>1. The service</h2>
+    <p>Kyvo provides expense tracking, AI receipt scanning and reporting tools ("the Service"). By creating an account you agree to these terms on your own behalf or on behalf of the organisation you represent.</p>
+    <h2>2. Your account</h2>
+    <p>You're responsible for keeping your credentials confidential and for all activity under your account. Notify us immediately at hello@kyvo.app if you suspect unauthorised access.</p>
+    <h2>3. Acceptable use</h2>
+    <ul>
+      <li>Don't upload content you don't have the right to store.</li>
+      <li>Don't attempt to probe, disrupt or reverse-engineer the Service.</li>
+      <li>Don't resell the Service without a written agreement.</li>
+    </ul>
+    <h2>4. AI-generated data</h2>
+    <p>Receipt extraction is automated and can make mistakes. Confidence scores indicate certainty, not a guarantee. You remain responsible for verifying figures used in tax or financial submissions.</p>
+    <h2>5. Billing</h2>
+    <p>Paid plans renew automatically until cancelled. Annual plans are billed upfront at the discounted rate. You can cancel anytime; access continues to the end of the paid period.</p>
+    <h2>6. Termination</h2>
+    <p>You may delete your account at any time from Settings. We may suspend accounts that breach these terms, with notice where reasonably possible.</p>
+    <h2>7. Liability</h2>
+    <p>The Service is provided "as is". To the maximum extent permitted by law, Kyvo's aggregate liability is limited to the fees you paid in the 12 months before the claim.</p>
+    <h2>8. Changes</h2>
+    <p>We'll give at least 30 days' notice of material changes to these terms by email and in-app.</p>
+  </div>`;
+}
+
+function pagePrivacy() {
+  return `
+  <div class="wrap page-head">
+    <span class="kicker">Legal</span>
+    <h1>Privacy Policy</h1>
+    <p>Effective 1 July 2026 · POPIA &amp; GDPR aligned</p>
+  </div>
+  <div class="wrap legal">
+    <h2>1. What we collect</h2>
+    <p>Account details (name, email), the receipts and expenses you add, and basic usage analytics. We do not collect bank credentials — bank sync, when it launches, will use a regulated open-banking provider with read-only tokens.</p>
+    <h2>2. How we use it</h2>
+    <p>To run the Service: extracting receipt data, categorising expenses, generating your reports and providing support. We never sell your personal data or use your receipts to advertise to you.</p>
+    <h2>3. Security</h2>
+    <p>Data is encrypted in transit (TLS 1.3) and at rest (AES-256), stored in SOC 2-compliant data centres. Staff access is role-based, logged and audited.</p>
+    <h2>4. AI processing</h2>
+    <p>Receipt images are processed by our extraction models to produce structured records. Your data is not used to train models shared with other customers.</p>
+    <h2>5. Your rights</h2>
+    <ul>
+      <li>Export all your data from Settings → Data at any time.</li>
+      <li>Request correction of inaccurate personal information.</li>
+      <li>Delete your account and data permanently (completed within 30 days).</li>
+    </ul>
+    <h2>6. Contact</h2>
+    <p>Information Officer, Kyvo (Pty) Ltd — privacy@kyvo.app · 12 Bree Street, Cape Town 8001.</p>
+  </div>`;
+}
+
+/* ---------- Checkout ---------- */
+function pageCheckout() {
+  const t = TIERS.find(x => x.id === routeQuery.plan && x.monthly > 0) || TIERS.find(x => x.id === "pro");
+  const annual = store.billing === "annual";
+  const per = pricePer(t);
+  const already = store.user && store.user.plan && store.user.plan.id === t.id;
+  return `
+  <div class="auth-wrap" style="max-width:520px">
+    <div style="text-align:center;margin-bottom:26px">
+      <span class="kicker">Checkout</span>
+      <h1 style="font-size:28px;margin-bottom:8px">Start your ${esc(t.name)} plan</h1>
+      <p style="color:var(--muted);font-size:15px">14-day free trial. You won't be charged until it ends, and you can cancel anytime.</p>
+    </div>
+    <div class="form-card" style="max-width:none">
+      <div class="scan-pill" style="margin-bottom:8px"><span>Plan</span><b>${esc(t.name)} — ${annual ? "annual" : "monthly"} billing</b></div>
+      <div class="scan-pill" style="margin-bottom:8px"><span>Price</span><b>${money(per).replace(".00","")}/month${annual ? " · " + money(t.annual * 12).replace(".00","") + " billed yearly" : ""}</b></div>
+      <div class="scan-pill" style="margin-bottom:20px"><span>Due today</span><b>R0.00 <span class="tag">14-day trial</span></b></div>
+
+      ${already ? `<div class="form-msg ok" style="display:block">You're already on ${esc(t.name)}. <a href="#/app">Back to your dashboard</a>.</div>` : `
+      <div id="payMsg" class="form-msg" role="alert"></div>
+      <form id="payForm" novalidate>
+        <div class="field" id="pfName">
+          <label for="cardName">Name on card</label>
+          <input id="cardName" type="text" autocomplete="cc-name" placeholder="T Nkosi">
+          <div class="err">Enter the name on the card.</div>
+        </div>
+        <div class="field" id="pfNum">
+          <label for="cardNum">Card number</label>
+          <input id="cardNum" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242" maxlength="23">
+          <div class="err">Enter a valid card number.</div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div class="field" id="pfExp">
+            <label for="cardExp">Expiry (MM/YY)</label>
+            <input id="cardExp" inputmode="numeric" autocomplete="cc-exp" placeholder="12/28" maxlength="5">
+            <div class="err">Enter a valid future expiry.</div>
+          </div>
+          <div class="field" id="pfCvc">
+            <label for="cardCvc">CVC</label>
+            <input id="cardCvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxlength="4">
+            <div class="err">3–4 digits.</div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="payBtn">Start free trial</button>
+      </form>
+      <p style="color:var(--muted);font-size:12.5px;margin-top:14px">🔒 Demo build: payment is simulated with Stripe test-card rules — <code style="color:var(--accent)">4242 4242 4242 4242</code> succeeds, any card ending <code style="color:var(--accent)">0002</code> is declined. No real charge occurs; in production this hands off to Stripe Checkout via a server-side session.</p>`}
+    </div>
+  </div>`;
+}
+
+function initCheckout() {
+  const form = document.getElementById("payForm");
+  if (!form) return;
+  const t = TIERS.find(x => x.id === routeQuery.plan && x.monthly > 0) || TIERS.find(x => x.id === "pro");
+  const msg = document.getElementById("payMsg");
+  const btn = document.getElementById("payBtn");
+  const numInput = document.getElementById("cardNum");
+
+  numInput.addEventListener("input", () => {
+    const d = numInput.value.replace(/\D/g, "").slice(0, 19);
+    numInput.value = d.replace(/(\d{4})(?=\d)/g, "$1 ");
+  });
+  const expInput = document.getElementById("cardExp");
+  expInput.addEventListener("input", () => {
+    let d = expInput.value.replace(/\D/g, "").slice(0, 4);
+    expInput.value = d.length > 2 ? d.slice(0, 2) + "/" + d.slice(2) : d;
+  });
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    msg.className = "form-msg"; msg.textContent = "";
+    const name = document.getElementById("cardName").value.trim();
+    const num = numInput.value;
+    const exp = expInput.value.trim();
+    const cvc = document.getElementById("cardCvc").value.trim();
+
+    let bad = false;
+    document.getElementById("pfName").classList.toggle("invalid", !name); if (!name) bad = true;
+    const numOk = luhnValid(num);
+    document.getElementById("pfNum").classList.toggle("invalid", !numOk); if (!numOk) bad = true;
+    const expOk = validExpiry(exp);
+    document.getElementById("pfExp").classList.toggle("invalid", !expOk); if (!expOk) bad = true;
+    const cvcOk = /^\d{3,4}$/.test(cvc);
+    document.getElementById("pfCvc").classList.toggle("invalid", !cvcOk); if (!cvcOk) bad = true;
+    if (bad) return;
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Processing payment…';
+    try {
+      const charge = await fakeCharge({ number: num });
+      store.user.plan = { id: t.id, name: t.name, billing: store.billing, perMonth: pricePer(t), chargeId: charge.id, trialEnds: trialEndDate() };
+      const acct = store.users.get(store.user.email);
+      if (acct) acct.plan = store.user.plan;
+      msg.className = "form-msg ok";
+      msg.innerHTML = esc(t.name) + " is active — your 14-day free trial has started (first charge on " + esc(store.user.plan.trialEnds) + "). <a href=\"#/app\">Go to your dashboard</a>.";
+      form.hidden = true;
+    } catch (err) {
+      msg.className = "form-msg bad";
+      msg.textContent = err.code === "card_declined"
+        ? err.message
+        : "We couldn't process the payment — check your connection and try again.";
+      btn.disabled = false;
+      btn.textContent = "Start free trial";
+    }
+  });
+}
+
+function validExpiry(v) {
+  const m = v.match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
+  if (!m) return false;
+  const year = 2000 + Number(m[2]), month = Number(m[1]);
+  const now = new Date();
+  return year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
+}
+function trialEndDate() {
+  const d = new Date(Date.now() + 14 * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
+/* ---------- Dashboard ---------- */
+function pageApp() {
+  return `
+  <div class="wrap dash">
+    <div class="dash-top">
+      <div>
+        <span class="kicker">Dashboard</span>
+        <h1 style="font-size:30px">Hi ${esc(store.user.name.split(" ")[0])}, here's July so far</h1>
+        <p id="planLine" style="color:var(--muted);font-size:13.5px;margin-top:8px">${store.user.plan
+          ? 'Plan: <span class="cat-chip">' + esc(store.user.plan.name) + " · " + esc(store.user.plan.billing) + '</span> <span style="margin-left:6px">trial ends ' + esc(store.user.plan.trialEnds) + "</span>"
+          : 'Plan: <span class="cat-chip">Free</span> <a href="#/checkout?plan=pro" style="margin-left:8px">Upgrade to Pro</a>'}</p>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="scanBtn">⌁ Scan a receipt (demo)</button>
+    </div>
+
+    <div class="stat-row" id="stats"></div>
+
+    <div class="dash-grid">
+      <div class="card" style="padding:0">
+        <div style="padding:20px 20px 6px;display:flex;justify-content:space-between;align-items:center">
+          <h3 style="font-size:16.5px">Recent expenses</h3>
+        </div>
+        <div id="expTable"></div>
+        <form id="addForm" style="display:grid;grid-template-columns:1.3fr 1fr .8fr auto;gap:10px;padding:16px 20px;border-top:1px solid var(--line)" novalidate>
+          <input aria-label="Merchant" id="aMerchant" placeholder="Merchant" style="background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;color:var(--text);padding:9px 12px;font-size:14px">
+          <select aria-label="Category" id="aCat" style="background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;color:var(--text);padding:9px 12px;font-size:14px">
+            ${CATEGORIES.map(c => `<option>${c}</option>`).join("")}
+          </select>
+          <input aria-label="Amount" id="aAmount" type="number" min="0.01" step="0.01" placeholder="R 0.00" style="background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;color:var(--text);padding:9px 12px;font-size:14px">
+          <button class="btn btn-primary btn-sm" type="submit">Add</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3 style="font-size:16.5px">Spend by category</h3>
+        <div class="bars" id="catBars"></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderDash() {
+  const total = store.expenses.reduce((s, e) => s + e.amount, 0);
+  const count = store.expenses.length;
+  const top = topCategory();
+
+  document.getElementById("stats").innerHTML = `
+    <div class="stat"><div class="s-label">Total this month</div><div class="s-val">${money(total)}</div></div>
+    <div class="stat"><div class="s-label">Expenses recorded</div><div class="s-val">${count}</div></div>
+    <div class="stat"><div class="s-label">Top category</div><div class="s-val" style="font-size:22px">${esc(top || "—")}</div></div>`;
+
+  const rows = store.expenses.slice().sort((a, b) => b.date.localeCompare(a.date));
+  document.getElementById("expTable").innerHTML = rows.length ? `
+    <table class="table">
+      <thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th style="text-align:right">Amount</th><th></th></tr></thead>
+      <tbody>
+        ${rows.map(e => `
+          <tr>
+            <td style="color:var(--muted)">${esc(e.date.slice(5))}</td>
+            <td>${esc(e.merchant)}</td>
+            <td><span class="cat-chip">${esc(e.category)}</span></td>
+            <td style="text-align:right;font-weight:600">${money(e.amount)}</td>
+            <td><button class="del-btn" data-del="${e.id}" aria-label="Delete ${esc(e.merchant)}">×</button></td>
+          </tr>`).join("")}
+      </tbody>
+    </table>` : '<div class="empty">No expenses yet — add one below or scan a receipt.</div>';
+
+  const byCat = {};
+  store.expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + e.amount; });
+  const max = Math.max(1, ...Object.values(byCat));
+  const bars = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  document.getElementById("catBars").innerHTML = bars.length ? bars.map(([c, v]) => `
+    <div class="bar-row">
+      <span>${esc(c)}</span>
+      <div class="b-track"><div class="b-fill" style="width:${Math.round(v / max * 100)}%"></div></div>
+      <span class="b-amt">${money(v)}</span>
+    </div>`).join("") : '<div class="empty">Nothing to chart yet.</div>';
+
+  document.querySelectorAll("[data-del]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      store.expenses = store.expenses.filter(e => e.id !== Number(btn.dataset.del));
+      renderDash();
+    });
+  });
+}
+
+function topCategory() {
+  const byCat = {};
+  store.expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + e.amount; });
+  let best = null, bestV = -1;
+  for (const [c, v] of Object.entries(byCat)) if (v > bestV) { best = c; bestV = v; }
+  return best;
+}
+
+function initApp() {
+  renderDash();
+
+  document.getElementById("addForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const merchant = document.getElementById("aMerchant").value.trim();
+    const category = document.getElementById("aCat").value;
+    const amount = parseFloat(document.getElementById("aAmount").value);
+    if (!merchant || !(amount > 0)) return;
+    store.expenses.push({
+      id: store.nextId++,
+      date: new Date().toISOString().slice(0, 10),
+      merchant, category, amount: Math.round(amount * 100) / 100
+    });
+    e.target.reset();
+    renderDash();
+  });
+
+  const SAMPLE_SCANS = [
+    { merchant: "Pick n Pay", category: "Groceries", amount: 487.65 },
+    { merchant: "Uber", category: "Transport", amount: 132.50 },
+    { merchant: "Seattle Coffee Co", category: "Eating out", amount: 74.00 },
+    { merchant: "Makro", category: "Office", amount: 899.90 },
+    { merchant: "MTN Airtime", category: "Utilities", amount: 249.00 }
+  ];
+  document.getElementById("scanBtn").addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Scanning…';
+    await delay(1400);
+    const s = SAMPLE_SCANS[Math.floor(Math.random() * SAMPLE_SCANS.length)];
+    store.expenses.push({ id: store.nextId++, date: new Date().toISOString().slice(0, 10), ...s });
+    btn.disabled = false;
+    btn.textContent = "⌁ Scan a receipt (demo)";
+    renderDash();
+  });
+}
+
+/* =========================================================
+   Router
+   ========================================================= */
+const ROUTES = {
+  "/": { html: pageHome },
+  "/pricing": { html: pageWrapPricing, init: initPricing },
+  "/auth": { html: pageAuth, init: initAuth },
+  "/contact": { html: pageContact, init: initContact },
+  "/support": { html: pageSupport },
+  "/terms": { html: pageTerms },
+  "/privacy": { html: pagePrivacy },
+  "/checkout": { html: pageCheckout, init: initCheckout, guard: true },
+  "/app": { html: pageApp, init: initApp, guard: true }
+};
+
+let routeQuery = {};
+
+function parseQuery() {
+  const h = location.hash.replace(/^#/, "");
+  const qIdx = h.indexOf("?");
+  routeQuery = {};
+  if (qIdx === -1) return;
+  h.slice(qIdx + 1).split("&").forEach(pair => {
+    const [k, v] = pair.split("=");
+    if (k) routeQuery[decodeURIComponent(k)] = decodeURIComponent(v || "");
+  });
+}
+
+function currentPath() {
+  const h = location.hash.replace(/^#/, "") || "/";
+  const path = h.split("?")[0].split("#")[0] || "/";
+  return path.startsWith("/") ? path : "/" + path;
+}
+
+function renderNavAuth() {
+  const slot = document.getElementById("navAuthSlot");
+  if (store.user) {
+    slot.innerHTML = '<a href="#/app" data-route="/app" style="color:var(--text)">Dashboard</a> <button class="btn btn-ghost btn-sm" id="signOutBtn" style="margin-left:10px">Sign out</button>';
+    document.getElementById("signOutBtn").addEventListener("click", signOut);
+  } else {
+    slot.innerHTML = '<a class="btn btn-primary btn-sm" href="#/auth" style="margin-left:6px">Sign in</a>';
+  }
+}
+
+function render() {
+  parseQuery();
+  let path = currentPath();
+
+  // In-page anchors on home like #/#faq
+  const raw = location.hash;
+  let anchor = null;
+  const anchorMatch = raw.match(/^#\/(?:#(.+))$/);
+  if (anchorMatch) { path = "/"; anchor = anchorMatch[1]; }
+
+  let route = ROUTES[path];
+  if (!route) { path = "/"; route = ROUTES["/"]; }
+  if (route.guard && !store.user) {
+    store.pendingHash = location.hash; // return here after sign-in
+    location.hash = "#/auth";
+    return;
+  }
+
+  setMeta(path);
+  const app = document.getElementById("app");
+  app.innerHTML = route.html();
+  if (route.init) route.init();
+
+  // Active nav state
+  document.querySelectorAll("#navLinks a[data-route]").forEach(a => {
+    a.classList.toggle("active", a.dataset.route === path);
+  });
+
+  if (anchor) {
+    const el = document.getElementById(anchor);
+    if (el && el.scrollIntoView) el.scrollIntoView();
+  } else if (window.scrollTo) {
+    window.scrollTo(0, 0);
+  }
+}
+
+window.addEventListener("hashchange", render);
+renderNavAuth();
+render();
+</script>
+</body>
+</html>
