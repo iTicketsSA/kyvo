@@ -219,7 +219,7 @@
     .hero{grid-template-columns:1fr;padding-top:52px;gap:44px}
     .grid-3,.tiers,.stat-row,.roadmap-list{grid-template-columns:1fr}
     .tier.popular{order:-1}
-    .contact-grid,.dash-grid{grid-template-columns:1fr}
+    .contact-grid,.dash-grid,#settingsGrid{grid-template-columns:1fr!important}
     .nav-links{gap:14px}
     .nav-links a.hide-m{display:none}
   }
@@ -308,6 +308,53 @@ function luhnValid(numStr) {
   return sum % 10 === 0;
 }
 
+let tessPromise = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tessPromise) {
+    tessPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement("script");
+      sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      sc.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR unavailable"));
+      sc.onerror = () => reject(new Error("OCR failed to load"));
+      document.head.appendChild(sc);
+      setTimeout(() => reject(new Error("OCR load timed out")), window.__OCR_TIMEOUT__ || 12000);
+    });
+    tessPromise.catch(() => { tessPromise = null; });
+  }
+  return tessPromise;
+}
+
+function parseReceiptText(text) {
+  const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
+  const out = {};
+  const merchantLine = lines.find(l => /[A-Za-z]{3,}/.test(l) && !/receipt|invoice|tax|vat/i.test(l));
+  if (merchantLine) out.merchant = merchantLine.replace(/[^A-Za-z0-9&' .-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  const nums = [];
+  const re = /(\d{1,3}(?:[ ,]\d{3})*[.,]\d{2})/g;
+  let totalFromLabel = null;
+  for (const l of lines) {
+    let m;
+    while ((m = re.exec(l)) !== null) {
+      const val = parseFloat(m[1].replace(/[ ,](?=\d{3})/g, "").replace(",", "."));
+      if (val > 0 && val < 1000000) {
+        nums.push(val);
+        if (/total|amount due|balance|due/i.test(l)) totalFromLabel = val;
+      }
+    }
+  }
+  const total = totalFromLabel !== null ? totalFromLabel : (nums.length ? Math.max(...nums) : null);
+  if (total) out.amount = total.toFixed(2);
+  const t = text.toLowerCase();
+  out.category =
+    /woolworths|pick n pay|checkers|spar|shoprite|grocer|food/.test(t) ? "Groceries" :
+    /uber|bolt|taxi|engen|shell|bp |sasol|fuel|petrol|parking/.test(t) ? "Transport" :
+    /coffee|cafe|caff|restaurant|grill|pizza|burger|sushi/.test(t) ? "Eating out" :
+    /takealot|makro|stationer|office/.test(t) ? "Office" :
+    /airtime|electric|water|municip|vodacom|mtn|telkom/.test(t) ? "Utilities" : "Other";
+  return out;
+}
+
 /* Simulated payment processor (Stripe test-card conventions).
    In production, replace with a call to your server that creates a
    Stripe/PayFast checkout session — card details must never touch
@@ -368,6 +415,10 @@ const META = {
   "/app": {
     title: "Dashboard — Kyvo",
     desc: "Your Kyvo expense dashboard: totals, categories and scanned receipts."
+  },
+  "/settings": {
+    title: "Settings — Kyvo",
+    desc: "Manage your Kyvo account: profile, password, data export and privacy controls."
   },
   "/checkout": {
     title: "Checkout — Kyvo",
@@ -1096,10 +1147,16 @@ function pageApp() {
         <h1 style="font-size:30px">Hi ${esc(store.user.name.split(" ")[0])}, here's July so far</h1>
         <p id="planLine" style="color:var(--muted);font-size:13.5px;margin-top:8px">${planLineHTML()}</p>
       </div>
-      <button class="btn btn-ghost btn-sm" id="scanBtn">⌁ Scan a receipt (demo)</button>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" id="scanBtn">⌁ Scan a receipt</button>
+        <a class="btn btn-ghost btn-sm" href="#/settings">Settings</a>
+      </div>
+      <input type="file" id="receiptFile" accept="image/*" hidden aria-label="Upload a receipt image">
     </div>
 
     <div class="stat-row" id="stats"></div>
+
+    <div id="scanPanel" class="card" hidden style="margin-bottom:18px"></div>
 
     <div class="dash-grid">
       <div class="card" style="padding:0">
@@ -1137,14 +1194,15 @@ function renderDash() {
   const rows = store.expenses.slice().sort((a, b) => b.date.localeCompare(a.date));
   document.getElementById("expTable").innerHTML = rows.length ? `
     <table class="table">
-      <thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th style="text-align:right">Amount</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th style="text-align:right">Amount</th><th></th><th></th></tr></thead>
       <tbody>
         ${rows.map(e => `
           <tr>
             <td style="color:var(--muted)">${esc(e.date.slice(5))}</td>
             <td>${esc(e.merchant)}</td>
             <td><span class="cat-chip">${esc(e.category)}</span></td>
-            <td style="text-align:right;font-weight:600">${money(e.amount)}</td>
+            <td style="text-align:right;font-weight:600">${money(Number(e.amount))}</td>
+            <td>${e.receipt_url ? '<button class="del-btn" data-receipt="' + esc(e.receipt_url) + '" title="View receipt" aria-label="View receipt for ' + esc(e.merchant) + '" style="color:var(--accent)">📎</button>' : ""}</td>
             <td><button class="del-btn" data-del="${e.id}" aria-label="Delete ${esc(e.merchant)}">×</button></td>
           </tr>`).join("")}
       </tbody>
@@ -1171,6 +1229,13 @@ function renderDash() {
       }
       store.expenses = store.expenses.filter(e => String(e.id) !== String(id));
       renderDash();
+    });
+  });
+  document.querySelectorAll("[data-receipt]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (!sb) return;
+      const { data, error } = await sb.storage.from("receipts").createSignedUrl(btn.dataset.receipt, 3600);
+      if (!error && data && data.signedUrl) window.open(data.signedUrl, "_blank");
     });
   });
 }
@@ -1230,23 +1295,77 @@ function initApp() {
     saveExpense({ merchant, category, amount: Math.round(amount * 100) / 100 }, () => form.reset());
   });
 
-  const SAMPLE_SCANS = [
-    { merchant: "Pick n Pay", category: "Groceries", amount: 487.65 },
-    { merchant: "Uber", category: "Transport", amount: 132.50 },
-    { merchant: "Seattle Coffee Co", category: "Eating out", amount: 74.00 },
-    { merchant: "Makro", category: "Office", amount: 899.90 },
-    { merchant: "MTN Airtime", category: "Utilities", amount: 249.00 }
-  ];
-  document.getElementById("scanBtn").addEventListener("click", async e => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span> Scanning…';
-    await delay(1400);
-    const scan = SAMPLE_SCANS[Math.floor(Math.random() * SAMPLE_SCANS.length)];
-    await saveExpense(scan);
-    btn.disabled = false;
-    btn.textContent = "⌁ Scan a receipt (demo)";
+  const fileInput = document.getElementById("receiptFile");
+  document.getElementById("scanBtn").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files && fileInput.files[0]) handleReceiptFile(fileInput.files[0]);
+    fileInput.value = "";
   });
+
+  async function handleReceiptFile(file) {
+    const panel = document.getElementById("scanPanel");
+    panel.hidden = false;
+    panel.innerHTML = '<h3 style="font-size:16px;margin-bottom:10px">Scanning receipt</h3><p style="color:var(--muted);font-size:14px"><span class="spinner" style="border-color:rgba(231,237,248,.3);border-top-color:var(--accent)"></span> Uploading ' + esc(file.name) + '…</p>';
+
+    // 1. Upload the image to your private receipts bucket
+    let receiptPath = null;
+    if (sb) {
+      const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-60);
+      const path = store.user.id + "/" + Date.now() + "_" + safe;
+      const { data, error } = await sb.storage.from("receipts").upload(path, file);
+      if (error) {
+        panel.innerHTML = '<h3 style="font-size:16px;margin-bottom:10px">Scanning receipt</h3><div class="form-msg bad" style="display:block">Upload failed: ' + esc(error.message) + '. You can still add the expense by hand below.</div>' + scanConfirmForm({});
+        bindScanConfirm(panel, null);
+        return;
+      }
+      receiptPath = data.path;
+    }
+
+    // 2. Try to read it on-device (OCR runs in the browser — image never leaves except to your own storage)
+    panel.querySelector("p").innerHTML = '<span class="spinner" style="border-color:rgba(231,237,248,.3);border-top-color:var(--accent)"></span> Reading the receipt on your device…';
+    let guess = {}, confidence = null;
+    try {
+      const T = await loadTesseract();
+      const res = await T.recognize(file, "eng");
+      const parsed = parseReceiptText(res.data && res.data.text || "");
+      guess = parsed;
+      confidence = res.data && typeof res.data.confidence === "number" ? Math.round(res.data.confidence) : null;
+    } catch (e) { /* OCR unavailable — fall through to manual confirm */ }
+
+    panel.innerHTML = '<h3 style="font-size:16px;margin-bottom:6px">Check the details</h3>'
+      + '<p style="color:var(--muted);font-size:13px;margin-bottom:14px">'
+      + (confidence !== null
+          ? 'Read on your device (rough confidence ' + confidence + '%) — double-check before saving.'
+          : "We couldn't auto-read this one — fill it in and the receipt image stays attached.")
+      + '</p>' + scanConfirmForm(guess);
+    bindScanConfirm(panel, receiptPath);
+  }
+
+  function scanConfirmForm(g) {
+    return '<form id="scanConfirm" style="display:grid;grid-template-columns:1.3fr 1fr .8fr auto auto;gap:10px" novalidate>'
+      + '<input aria-label="Merchant" id="sMerchant" placeholder="Merchant" value="' + esc(g.merchant || "") + '" style="background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;color:var(--text);padding:9px 12px;font-size:14px">'
+      + '<select aria-label="Category" id="sCat" style="background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;color:var(--text);padding:9px 12px;font-size:14px">'
+      + CATEGORIES.map(c => '<option' + (c === g.category ? " selected" : "") + '>' + c + '</option>').join("")
+      + '</select>'
+      + '<input aria-label="Amount" id="sAmount" type="number" min="0.01" step="0.01" placeholder="R 0.00" value="' + (g.amount || "") + '" style="background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;color:var(--text);padding:9px 12px;font-size:14px">'
+      + '<button class="btn btn-primary btn-sm" type="submit">Save expense</button>'
+      + '<button class="btn btn-ghost btn-sm" type="button" id="scanCancel">Cancel</button>'
+      + '</form>';
+  }
+
+  function bindScanConfirm(panel, receiptPath) {
+    panel.querySelector("#scanCancel").addEventListener("click", () => { panel.hidden = true; panel.innerHTML = ""; });
+    panel.querySelector("#scanConfirm").addEventListener("submit", e => {
+      e.preventDefault();
+      const merchant = panel.querySelector("#sMerchant").value.trim();
+      const category = panel.querySelector("#sCat").value;
+      const amount = parseFloat(panel.querySelector("#sAmount").value);
+      if (!merchant || !(amount > 0)) return;
+      const rec = { merchant, category, amount: Math.round(amount * 100) / 100 };
+      if (receiptPath) rec.receipt_url = receiptPath;
+      saveExpense(rec, () => { panel.hidden = true; panel.innerHTML = ""; });
+    });
+  }
 }
 
 function planLineHTML() {
@@ -1262,6 +1381,139 @@ function planLineHTML() {
   return 'Plan: <span class="cat-chip">Free</span> <a href="#/checkout?plan=pro" style="margin-left:8px">Upgrade to Pro</a>';
 }
 
+/* ---------- Settings (account management) ---------- */
+function pageSettings() {
+  return `
+  <div class="wrap page-head">
+    <span class="kicker">Settings</span>
+    <h1>Your account</h1>
+    <p>Signed in as <b style="color:var(--text)">${esc(store.user.email)}</b></p>
+  </div>
+  <div class="wrap" style="padding:24px 0 90px;display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start" id="settingsGrid">
+    <div class="card">
+      <h3 style="margin-bottom:14px">Profile</h3>
+      <div id="profMsg" class="form-msg" role="alert"></div>
+      <div class="field">
+        <label for="setName">Your name</label>
+        <input id="setName" type="text" value="${esc(store.user.name)}" autocomplete="name">
+        <div class="err">Name can't be empty.</div>
+      </div>
+      <button class="btn btn-primary btn-sm" id="saveNameBtn">Save name</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:14px">Password</h3>
+      <div id="passMsg" class="form-msg" role="alert"></div>
+      <div class="field" id="setPassField">
+        <label for="setPass">New password</label>
+        <input id="setPass" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+        <div class="err">Password must be at least 8 characters.</div>
+      </div>
+      <button class="btn btn-primary btn-sm" id="savePassBtn">Change password</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:6px">Your data</h3>
+      <p style="color:var(--muted);font-size:14px;margin-bottom:14px">Everything you've recorded belongs to you — take it with you any time.</p>
+      <button class="btn btn-ghost btn-sm" id="exportBtn">Download my expenses (CSV)</button>
+      <p id="exportNote" style="color:var(--muted);font-size:12.5px;margin-top:10px"></p>
+    </div>
+
+    <div class="card" style="border-color:rgba(255,125,125,.35)">
+      <h3 style="margin-bottom:6px;color:var(--danger)">Danger zone</h3>
+      <p style="color:var(--muted);font-size:14px;margin-bottom:14px">Permanently delete every expense you've recorded. Receipt files stay in storage until removed. This can't be undone.</p>
+      <div id="dangerMsg" class="form-msg" role="alert"></div>
+      <button class="btn btn-ghost btn-sm" id="wipeBtn" style="border-color:rgba(255,125,125,.5);color:var(--danger)">Delete all my expenses</button>
+    </div>
+  </div>`;
+}
+
+function initSettings() {
+  if (sb) {
+    sb.from("expenses").select("*").order("date", { ascending: false }).then(({ data, error }) => {
+      if (!error) store.expenses = (data || []).map(x => ({ ...x, amount: Number(x.amount) }));
+      const n = document.getElementById("exportNote");
+      if (n) n.textContent = store.expenses.length + " expense" + (store.expenses.length === 1 ? "" : "s") + " on record.";
+    });
+  }
+
+  const profMsg = document.getElementById("profMsg");
+  document.getElementById("saveNameBtn").addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    const name = document.getElementById("setName").value.trim();
+    const field = document.getElementById("setName").closest(".field");
+    field.classList.toggle("invalid", !name);
+    if (!name || !sb) return;
+    btn.disabled = true;
+    const { error } = await sb.auth.updateUser({ data: { name } });
+    btn.disabled = false;
+    profMsg.className = "form-msg " + (error ? "bad" : "ok");
+    profMsg.textContent = error ? ("Couldn't save: " + error.message) : "Name saved.";
+    if (!error) { store.user.name = name; }
+  });
+
+  const passMsg = document.getElementById("passMsg");
+  document.getElementById("savePassBtn").addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    const pass = document.getElementById("setPass").value;
+    const bad = pass.length < 8;
+    document.getElementById("setPassField").classList.toggle("invalid", bad);
+    if (bad || !sb) return;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Saving…';
+    const { error } = await sb.auth.updateUser({ password: pass });
+    btn.disabled = false;
+    btn.textContent = "Change password";
+    passMsg.className = "form-msg " + (error ? "bad" : "ok");
+    passMsg.textContent = error ? ("Couldn't change password: " + error.message) : "Password changed.";
+    if (!error) document.getElementById("setPass").value = "";
+  });
+
+  document.getElementById("exportBtn").addEventListener("click", () => {
+    const rows = [["Date", "Merchant", "Category", "Amount (R)"]]
+      .concat(store.expenses.map(x => [x.date, x.merchant, x.category, Number(x.amount).toFixed(2)]));
+    const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+    const note = document.getElementById("exportNote");
+    try {
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "kyvo-expenses.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      note.textContent = "Downloaded " + (rows.length - 1) + " expenses as kyvo-expenses.csv.";
+    } catch (e) {
+      note.textContent = "Export isn't supported in this browser.";
+    }
+  });
+
+  const dangerMsg = document.getElementById("dangerMsg");
+  let armed = false;
+  document.getElementById("wipeBtn").addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    if (!armed) {
+      armed = true;
+      btn.textContent = "Click again to permanently delete";
+      dangerMsg.className = "form-msg bad";
+      dangerMsg.textContent = "Are you sure? This deletes every expense, permanently.";
+      setTimeout(() => { armed = false; btn.textContent = "Delete all my expenses"; dangerMsg.className = "form-msg"; dangerMsg.textContent = ""; }, 6000);
+      return;
+    }
+    if (!sb) return;
+    btn.disabled = true;
+    const { error } = await sb.from("expenses").delete().eq("user_id", store.user.id);
+    btn.disabled = false;
+    armed = false;
+    btn.textContent = "Delete all my expenses";
+    dangerMsg.className = "form-msg " + (error ? "bad" : "ok");
+    dangerMsg.textContent = error ? ("Couldn't delete: " + error.message) : "All expenses deleted.";
+    if (!error) { store.expenses = []; document.getElementById("exportNote").textContent = "0 expenses on record."; }
+  });
+}
+
 /* =========================================================
    Router
    ========================================================= */
@@ -1273,6 +1525,7 @@ const ROUTES = {
   "/support": { html: pageSupport },
   "/terms": { html: pageTerms },
   "/privacy": { html: pagePrivacy },
+  "/settings": { html: pageSettings, init: initSettings, guard: true },
   "/checkout": { html: pageCheckout, init: initCheckout, guard: true },
   "/app": { html: pageApp, init: initApp, guard: true }
 };
@@ -1299,7 +1552,7 @@ function currentPath() {
 function renderNavAuth() {
   const slot = document.getElementById("navAuthSlot");
   if (store.user) {
-    slot.innerHTML = '<a href="#/app" data-route="/app" style="color:var(--text)">Dashboard</a> <button class="btn btn-ghost btn-sm" id="signOutBtn" style="margin-left:10px">Sign out</button>';
+    slot.innerHTML = '<a href="#/app" data-route="/app" style="color:var(--text)">Dashboard</a> <a href="#/settings" data-route="/settings" style="margin-left:14px">Settings</a> <button class="btn btn-ghost btn-sm" id="signOutBtn" style="margin-left:10px">Sign out</button>';
     document.getElementById("signOutBtn").addEventListener("click", signOut);
   } else {
     slot.innerHTML = '<a class="btn btn-primary btn-sm" href="#/auth" style="margin-left:6px">Sign in</a>';
