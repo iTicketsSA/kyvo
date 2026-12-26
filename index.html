@@ -257,6 +257,7 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./kyvo-transfer.js"></script>
 <script>
 "use strict";
 
@@ -272,7 +273,7 @@ const NO_BACKEND_MSG = "Can't reach the backend service — check your connectio
 let recoveryMode = false; // set when the user arrives via a password-reset link
 
 const store = {
-  user: null,          // { id, email, name, plan(demo only) }
+  user: null,          // { id, email, name }
   subscription: null,  // row from the subscriptions table
   billing: "monthly",
   expenses: []
@@ -355,31 +356,6 @@ function parseReceiptText(text) {
   return out;
 }
 
-/* Simulated payment processor (Stripe test-card conventions).
-   In production, replace with a call to your server that creates a
-   Stripe/PayFast checkout session — card details must never touch
-   your own frontend code outside the processor's elements. */
-async function fakeCharge({ number }) {
-  await delay(1300);
-  const clean = number.replace(/\s+/g, "");
-  if (clean.endsWith("0002")) {
-    const e = new Error("Your card was declined. Try a different card or contact your bank.");
-    e.code = "card_declined";
-    throw e;
-  }
-  return { ok: true, id: "ch_" + Math.random().toString(36).slice(2, 10) };
-}
-
-/* Simulated backend calls. In production, point these at a
-   Supabase edge function / Resend endpoint. */
-async function fakeSend(payload) {
-  await delay(900);
-  if (payload && /\bfail\b/i.test(payload.message || "")) {
-    throw new Error("The message service is temporarily unavailable. Please try again in a minute.");
-  }
-  return { ok: true };
-}
-
 /* =========================================================
    Per-route SEO meta
    ========================================================= */
@@ -390,11 +366,11 @@ const META = {
   },
   "/pricing": {
     title: "Pricing — Kyvo",
-    desc: "Simple plans for individuals and businesses. Start free, upgrade to Pro for unlimited AI receipt scans, or run your whole team on Business."
+    desc: "Preview proposed individual and business plans. Paid subscriptions and verified trials are not yet active."
   },
   "/auth": {
     title: "Sign in or create an account — Kyvo",
-    desc: "Sign in to Kyvo with email or Google to scan receipts, track expenses and export tax-ready reports."
+    desc: "Sign in to Kyvo with email or Google to scan receipts, track expenses and export expense reports."
   },
   "/contact": {
     title: "Contact us — Kyvo",
@@ -422,7 +398,7 @@ const META = {
   },
   "/checkout": {
     title: "Checkout — Kyvo",
-    desc: "Start your Kyvo subscription. 14-day free trial on all paid plans, cancel anytime."
+    desc: "Preview proposed Kyvo subscriptions. Proposed subscription plans. Paid billing is not yet enabled."
   }
 };
 
@@ -448,33 +424,33 @@ function setMeta(path) {
 const FAQS = [
   {
     q: "How does AI receipt scanning work?",
-    a: "Snap a photo or upload a receipt and Kyvo's vision model reads the merchant, date, line items, VAT and total in a couple of seconds. Each field comes with a confidence score, and anything below our threshold is flagged for a quick one-tap review before it lands in your records."
+    a: "Upload a receipt and browser OCR attempts to identify merchant, total and category. Always confirm the details before saving; extraction is not guaranteed."
   },
   {
     q: "Can I use Kyvo for tax submissions?",
-    a: "Kyvo keeps every receipt image attached to its transaction and exports SARS-friendly CSV and PDF summaries grouped by category and VAT. It's built to make provisional and annual submissions painless, though we always recommend a registered tax practitioner reviews your final return."
+    a: "Kyvo supports expense CSV and Smart Books review export. Keep the original receipt and verify category and VAT before reporting; consult a registered tax practitioner when appropriate."
   },
   {
     q: "Is there a free plan?",
-    a: "Yes — the Free plan includes 20 AI receipt scans per month, unlimited manual expenses and basic category reports, forever. You only need Pro when you want unlimited scans, exports and multi-currency support."
+    a: "Kyvo is preparing verified full-access trials and paid plans. Subscription billing and trial enforcement have not been launched."
   },
   {
     q: "Which currencies are supported?",
-    a: "Kyvo supports 150+ currencies with ZAR, USD, EUR and GBP as first-class defaults. Foreign receipts are converted at the daily rate on the transaction date, and both the original and converted amounts are kept on record."
+    a: "Kyvo currently records expenses in South African rand (ZAR). Multi-currency support is planned."
   },
   {
     q: "How is my data secured?",
-    a: "Your data is encrypted in transit with TLS 1.3 and at rest with AES-256, hosted in SOC 2-compliant data centres. We never sell your data, staff access is audited, and you can export or permanently delete everything from Settings at any time."
+    a: "Sign-in and storage are handled through Supabase. Expense ownership policies and private receipt storage must be validated before commercial launch. Users can export their expense metadata."
   }
 ];
 
 const FEATURES = [
-  { icon: "⌁", h: "AI receipt scanning", p: "Photograph any receipt and get merchant, date, VAT and line items extracted in seconds — with a confidence score on every field." },
-  { icon: "▦", h: "Smart categories", p: "Expenses auto-sort into categories that learn from your corrections, so month two is tidier than month one." },
-  { icon: "⇲", h: "Tax-ready exports", p: "One click produces SARS-friendly CSV and PDF reports with receipt images attached to every transaction." },
-  { icon: "◔", h: "Budgets & alerts", p: "Set monthly limits per category and get a nudge at 80% — before the overspend, not after." },
-  { icon: "◈", h: "Multi-currency", p: "150+ currencies, converted at the daily rate on the transaction date. Originals are always kept." },
-  { icon: "⚲", h: "Search everything", p: "Find that parking receipt from March by merchant, amount, category or even words printed on the receipt." }
+  { icon: "⌁", h: "AI receipt scanning", p: "Upload a receipt; browser OCR estimates merchant, amount and category for your review." },
+  { icon: "▦", h: "Smart categories", p: "Suggested categories can be corrected before saving." },
+  { icon: "⇲", h: "Expense exports", p: "Download expense CSV or Smart Books JSON; preserve receipt images separately." },
+  { icon: "◔", h: "Budgets & alerts", p: "Planned: monthly limits by expense category." },
+  { icon: "◈", h: "Multi-currency", p: "Planned: foreign-currency expense support. ZAR only at present." },
+  { icon: "⚲", h: "Search everything", p: "Planned: advanced receipt search." }
 ];
 
 function pageHome() {
@@ -581,20 +557,20 @@ const TIERS = [
   {
     id: "free", name: "Free", sub: "For getting your personal spending under control.",
     monthly: 0, annual: 0,
-    features: ["20 AI receipt scans / month", "Unlimited manual expenses", "Smart categories", "Basic monthly reports", "1 user"],
+    features: ["Proposed: 20 receipt scans / month", "Unlimited manual expenses", "Smart categories", "Basic monthly reports", "1 user"],
     cta: "Start free", popular: false
   },
   {
     id: "pro", name: "Pro", sub: "For freelancers and side-hustlers who claim every deduction.",
     monthly: 99, annual: 79,
-    features: ["Unlimited AI receipt scans", "Tax-ready CSV & PDF exports", "Budgets & overspend alerts", "Multi-currency (150+)", "Full receipt search", "Priority email support"],
-    cta: "Start Pro free for 14 days", popular: true
+    features: ["Proposed: unlimited receipt scans", "CSV exports and proposed Smart Books handoff", "Budgets & overspend alerts (planned)", "Multi-currency (planned)", "Advanced receipt search (planned)", "Priority email support (planned)"],
+    cta: "Preview Pro", popular: true
   },
   {
     id: "business", name: "Business", sub: "For teams that need shared visibility and controls.",
     monthly: 249, annual: 199,
-    features: ["Everything in Pro", "Up to 10 team members", "Shared workspaces & roles", "Consolidated team reports", "Early access to bank & card sync", "Dedicated onboarding"],
-    cta: "Start Business trial", popular: false
+    features: ["Everything in Pro", "Up to 10 team members (planned)", "Shared workspaces & roles (planned)", "Consolidated team reports (planned)", "Early access to bank & card sync", "Dedicated onboarding (planned)"],
+    cta: "Preview Business", popular: false
   }
 ];
 
@@ -608,7 +584,7 @@ function pageWrapPricing() {
   <div class="wrap page-head">
     <span class="kicker">Pricing</span>
     <h1>Simple plans. No spreadsheets required.</h1>
-    <p>Start free and upgrade when the receipts pile up. Every paid plan comes with a 14-day free trial — no card needed to begin.</p>
+    <p>Start free and upgrade when the receipts pile up. All pricing and plan limits are proposals only; verified 30-day trials and subscription billing are not enabled.</p>
     <div class="toggle-row">
       <span id="lblMonthly" class="${annual ? "" : "on"}">Monthly</span>
       <button type="button" class="bill-toggle" id="billToggle" role="switch" aria-checked="${annual}" aria-label="Bill annually"><i></i></button>
@@ -837,6 +813,7 @@ function initAuth() {
 
 function setUserFromSession(session) {
   const u = session.user;
+  if (store.user?.id !== u.id) { store.expenses=[]; store.subscription=null; }
   store.user = {
     id: u.id,
     email: u.email,
@@ -891,9 +868,9 @@ function pageContact() {
           <textarea id="cMsg" rows="5" placeholder="How can we help?"></textarea>
           <div class="err">Message can't be empty.</div>
         </div>
-        <button type="submit" class="btn btn-primary btn-block" id="contactSubmit">Send message</button>
+        <button type="submit" class="btn btn-primary btn-block" id="contactSubmit">Open email draft</button>
       </form>
-      <p style="color:var(--muted);font-size:12.5px;margin-top:14px">Demo build: submissions are simulated. In production this form posts to a Supabase edge function that relays via Resend.</p>
+      <p style="color:var(--muted);font-size:12.5px;margin-top:14px">This form opens your email application with the message. Review and send it there; Kyvo does not submit messages automatically.</p>
     </div>
     <div class="contact-aside">
       <div class="card"><h3>Support</h3><p>Already a customer? The <a href="#/support">support page</a> covers scans, exports and billing.</p></div>
@@ -922,19 +899,10 @@ function initContact() {
     document.getElementById("cfMsg").classList.toggle("invalid", !body); if (!body) bad = true;
     if (bad) return;
 
-    submit.disabled = true;
-    submit.innerHTML = '<span class="spinner"></span> Sending…';
-    try {
-      await fakeSend({ name, email, message: body });
-      msg.className = "form-msg ok";
-      msg.textContent = "Message sent — thanks, " + name + ". We'll reply to " + email + " within one business day.";
-      form.reset();
-    } catch (err) {
-      msg.className = "form-msg bad";
-      msg.textContent = err.message || "Something went wrong sending your message. Please try again.";
-    }
-    submit.disabled = false;
-    submit.textContent = "Send message";
+    const mail = "mailto:hello@kyvo.app?subject="+encodeURIComponent("Kyvo enquiry from "+name)+"&body="+encodeURIComponent("From: "+name+" ("+email+")\n\n"+body);
+    msg.className = "form-msg ok";
+    msg.textContent = "Review and send the draft in your email application. Nothing has been sent by Kyvo.";
+    window.location.href = mail;
   });
 }
 
@@ -942,7 +910,7 @@ function initContact() {
 function pageSupport() {
   const topics = [
     { h: "Scanning receipts", p: "Blurry photo? Retake in good light and hold the phone flat. Kyvo flags any field under 90% confidence for a one-tap fix." },
-    { h: "Exports & tax reports", p: "Go to Reports → Export to download CSV or PDF summaries by date range and category, with receipt images bundled in." },
+    { h: "Exports & tax reports", p: "Go to Settings → Your data to download a CSV or Smart Books JSON for a selected date range. Keep receipt evidence separately." },
     { h: "Billing & plans", p: "Upgrade, downgrade or cancel anytime under Settings → Billing. Downgrading keeps all your data readable and exportable." },
     { h: "Account & sign-in", p: "Use the password reset link on the sign-in page. Google-linked accounts can add a password from Settings → Security." },
     { h: "Data & privacy", p: "Export or permanently delete your data from Settings → Data. Deletion is irreversible and completes within 30 days." },
@@ -1022,121 +990,17 @@ function pagePrivacy() {
 
 /* ---------- Checkout ---------- */
 function pageCheckout() {
-  const t = TIERS.find(x => x.id === routeQuery.plan && x.monthly > 0) || TIERS.find(x => x.id === "pro");
-  const annual = store.billing === "annual";
-  const per = pricePer(t);
-  const already = store.user && ((store.subscription && store.subscription.plan === t.id && (store.subscription.status === 'active' || store.subscription.status === 'trialing')) || (store.user.plan && store.user.plan.id === t.id));
+  const t = TIERS.find(x=>x.id===routeQuery.plan && x.monthly>0)||TIERS.find(x=>x.id==="pro");
   return `
-  <div class="auth-wrap" style="max-width:520px">
-    <div style="text-align:center;margin-bottom:26px">
-      <span class="kicker">Checkout</span>
-      <h1 style="font-size:28px;margin-bottom:8px">Start your ${esc(t.name)} plan</h1>
-      <p style="color:var(--muted);font-size:15px">14-day free trial. You won't be charged until it ends, and you can cancel anytime.</p>
-    </div>
-    <div class="form-card" style="max-width:none">
-      <div class="scan-pill" style="margin-bottom:8px"><span>Plan</span><b>${esc(t.name)} — ${annual ? "annual" : "monthly"} billing</b></div>
-      <div class="scan-pill" style="margin-bottom:8px"><span>Price</span><b>${money(per).replace(".00","")}/month${annual ? " · " + money(t.annual * 12).replace(".00","") + " billed yearly" : ""}</b></div>
-      <div class="scan-pill" style="margin-bottom:20px"><span>Due today</span><b>R0.00 <span class="tag">14-day trial</span></b></div>
-
-      ${already ? `<div class="form-msg ok" style="display:block">You're already on ${esc(t.name)}. <a href="#/app">Back to your dashboard</a>.</div>` : `
-      <div id="payMsg" class="form-msg" role="alert"></div>
-      <form id="payForm" novalidate>
-        <div class="field" id="pfName">
-          <label for="cardName">Name on card</label>
-          <input id="cardName" type="text" autocomplete="cc-name" placeholder="T Nkosi">
-          <div class="err">Enter the name on the card.</div>
-        </div>
-        <div class="field" id="pfNum">
-          <label for="cardNum">Card number</label>
-          <input id="cardNum" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242" maxlength="23">
-          <div class="err">Enter a valid card number.</div>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
-          <div class="field" id="pfExp">
-            <label for="cardExp">Expiry (MM/YY)</label>
-            <input id="cardExp" inputmode="numeric" autocomplete="cc-exp" placeholder="12/28" maxlength="5">
-            <div class="err">Enter a valid future expiry.</div>
-          </div>
-          <div class="field" id="pfCvc">
-            <label for="cardCvc">CVC</label>
-            <input id="cardCvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxlength="4">
-            <div class="err">3–4 digits.</div>
-          </div>
-        </div>
-        <button type="submit" class="btn btn-primary btn-block" id="payBtn">Start free trial</button>
-      </form>
-      <p style="color:var(--muted);font-size:12.5px;margin-top:14px">🔒 Payments aren't connected yet — this checkout is a demo and won't charge anyone or create a real subscription. Test card <code style="color:var(--accent)">4242 4242 4242 4242</code> succeeds; any card ending <code style="color:var(--accent)">0002</code> declines. Once a gateway (PayFast or Paystack) is chosen, this hands off to their hosted payment page.</p>`}
-    </div>
-  </div>`;
+    <div class="auth-wrap" style="max-width:520px">
+      <div class="form-card"><h1>Subscription preview</h1><p>Paid subscriptions and automatic trial activation are not available yet. Kyvo will not collect card details or charge you here.</p>
+        <div class="scan-pill"><span>Proposed plan</span><b>${esc(t.name)}</b></div>
+        <p style="margin-top:14px;color:var(--muted)">Ubuntu AI Business OS is preparing a verified 30-day full-access trial. Availability, subscription terms and billing will be confirmed before commercial launch.</p>
+        <a class="btn btn-primary btn-block" href="#/app" style="margin-top:16px">Return to dashboard</a>
+      </div>
+    </div>`;
 }
-
-function initCheckout() {
-  const form = document.getElementById("payForm");
-  if (!form) return;
-  const t = TIERS.find(x => x.id === routeQuery.plan && x.monthly > 0) || TIERS.find(x => x.id === "pro");
-  const msg = document.getElementById("payMsg");
-  const btn = document.getElementById("payBtn");
-  const numInput = document.getElementById("cardNum");
-
-  numInput.addEventListener("input", () => {
-    const d = numInput.value.replace(/\D/g, "").slice(0, 19);
-    numInput.value = d.replace(/(\d{4})(?=\d)/g, "$1 ");
-  });
-  const expInput = document.getElementById("cardExp");
-  expInput.addEventListener("input", () => {
-    let d = expInput.value.replace(/\D/g, "").slice(0, 4);
-    expInput.value = d.length > 2 ? d.slice(0, 2) + "/" + d.slice(2) : d;
-  });
-
-  form.addEventListener("submit", async e => {
-    e.preventDefault();
-    msg.className = "form-msg"; msg.textContent = "";
-    const name = document.getElementById("cardName").value.trim();
-    const num = numInput.value;
-    const exp = expInput.value.trim();
-    const cvc = document.getElementById("cardCvc").value.trim();
-
-    let bad = false;
-    document.getElementById("pfName").classList.toggle("invalid", !name); if (!name) bad = true;
-    const numOk = luhnValid(num);
-    document.getElementById("pfNum").classList.toggle("invalid", !numOk); if (!numOk) bad = true;
-    const expOk = validExpiry(exp);
-    document.getElementById("pfExp").classList.toggle("invalid", !expOk); if (!expOk) bad = true;
-    const cvcOk = /^\d{3,4}$/.test(cvc);
-    document.getElementById("pfCvc").classList.toggle("invalid", !cvcOk); if (!cvcOk) bad = true;
-    if (bad) return;
-
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span> Processing payment…';
-    try {
-      const charge = await fakeCharge({ number: num });
-      store.user.plan = { id: t.id, name: t.name, billing: store.billing, perMonth: pricePer(t), chargeId: charge.id, trialEnds: trialEndDate() };
-      msg.className = "form-msg ok";
-      msg.innerHTML = esc(t.name) + " is active — your 14-day free trial has started (first charge on " + esc(store.user.plan.trialEnds) + "). <a href=\"#/app\">Go to your dashboard</a>.";
-      form.hidden = true;
-    } catch (err) {
-      msg.className = "form-msg bad";
-      msg.textContent = err.code === "card_declined"
-        ? err.message
-        : "We couldn't process the payment — check your connection and try again.";
-      btn.disabled = false;
-      btn.textContent = "Start free trial";
-    }
-  });
-}
-
-function validExpiry(v) {
-  const m = v.match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
-  if (!m) return false;
-  const year = 2000 + Number(m[2]), month = Number(m[1]);
-  const now = new Date();
-  return year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
-}
-function trialEndDate() {
-  const d = new Date(Date.now() + 14 * 86400000);
-  return d.toISOString().slice(0, 10);
-}
-
+function initCheckout() {}
 /* ---------- Dashboard ---------- */
 function pageApp() {
   return `
@@ -1144,7 +1008,7 @@ function pageApp() {
     <div class="dash-top">
       <div>
         <span class="kicker">Dashboard</span>
-        <h1 style="font-size:30px">Hi ${esc(store.user.name.split(" ")[0])}, here's July so far</h1>
+        <h1 style="font-size:30px">Hi ${esc(store.user.name.split(" ")[0])}, here's your expense overview</h1>
         <p id="planLine" style="color:var(--muted);font-size:13.5px;margin-top:8px">${planLineHTML()}</p>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -1182,34 +1046,37 @@ function pageApp() {
 }
 
 function renderDash() {
-  const total = store.expenses.reduce((s, e) => s + Number(e.amount), 0);
-  const count = store.expenses.length;
-  const top = topCategory();
+  const dateParts = Object.fromEntries(new Intl.DateTimeFormat("en",{timeZone:"Africa/Johannesburg",year:"numeric",month:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  const month = dateParts.year+"-"+dateParts.month;
+  const monthly = store.expenses.filter(e=>String(e.date).startsWith(month));
+  const total = monthly.reduce((s,e)=>s+Number(e.amount),0);
+  const count = monthly.length;
+  const top = topCategory(monthly);
 
   document.getElementById("stats").innerHTML = `
     <div class="stat"><div class="s-label">Total this month</div><div class="s-val">${money(total)}</div></div>
     <div class="stat"><div class="s-label">Expenses recorded</div><div class="s-val">${count}</div></div>
     <div class="stat"><div class="s-label">Top category</div><div class="s-val" style="font-size:22px">${esc(top || "—")}</div></div>`;
 
-  const rows = store.expenses.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const rows = store.expenses.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,100);
   document.getElementById("expTable").innerHTML = rows.length ? `
     <table class="table">
       <thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th style="text-align:right">Amount</th><th></th><th></th></tr></thead>
       <tbody>
         ${rows.map(e => `
           <tr>
-            <td style="color:var(--muted)">${esc(e.date.slice(5))}</td>
+            <td style="color:var(--muted)">${esc(String(e.date).slice(5))}</td>
             <td>${esc(e.merchant)}</td>
             <td><span class="cat-chip">${esc(e.category)}</span></td>
             <td style="text-align:right;font-weight:600">${money(Number(e.amount))}</td>
             <td>${e.receipt_url ? '<button class="del-btn" data-receipt="' + esc(e.receipt_url) + '" title="View receipt" aria-label="View receipt for ' + esc(e.merchant) + '" style="color:var(--accent)">📎</button>' : ""}</td>
-            <td><button class="del-btn" data-del="${e.id}" aria-label="Delete ${esc(e.merchant)}">×</button></td>
+            <td><button class="del-btn" data-del="${esc(e.id)}" aria-label="Delete ${esc(e.merchant)}">×</button></td>
           </tr>`).join("")}
       </tbody>
     </table>` : '<div class="empty">No expenses yet — add one below or scan a receipt.</div>';
 
   const byCat = {};
-  store.expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount); });
+  monthly.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount); });
   const max = Math.max(1, ...Object.values(byCat));
   const bars = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   document.getElementById("catBars").innerHTML = bars.length ? bars.map(([c, v]) => `
@@ -1224,7 +1091,9 @@ function renderDash() {
       const id = btn.dataset.del;
       btn.disabled = true;
       if (sb) {
-        const { error } = await sb.from("expenses").delete().eq("id", id);
+        const userId=store.user?.id; if(!userId)return;
+        const { error } = await sb.from("expenses").delete().eq("user_id",userId).eq("id", id);
+        if(store.user?.id!==userId)return;
         if (error) { btn.disabled = false; return; }
       }
       store.expenses = store.expenses.filter(e => String(e.id) !== String(id));
@@ -1233,16 +1102,18 @@ function renderDash() {
   });
   document.querySelectorAll("[data-receipt]").forEach(btn => {
     btn.addEventListener("click", async () => {
-      if (!sb) return;
-      const { data, error } = await sb.storage.from("receipts").createSignedUrl(btn.dataset.receipt, 3600);
-      if (!error && data && data.signedUrl) window.open(data.signedUrl, "_blank");
+      if (!sb || !store.user || !btn.dataset.receipt.startsWith(store.user.id+"/")) return;
+      const userId=store.user.id;
+      const { data, error } = await sb.storage.from("receipts").createSignedUrl(btn.dataset.receipt, 300);
+      if(store.user?.id!==userId)return;
+      if (!error && data && data.signedUrl) window.open(data.signedUrl, "_blank","noopener,noreferrer");
     });
   });
 }
 
-function topCategory() {
+function topCategory(expenses=store.expenses) {
   const byCat = {};
-  store.expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount); });
+  expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount); });
   let best = null, bestV = -1;
   for (const [c, v] of Object.entries(byCat)) if (v > bestV) { best = c; bestV = v; }
   return best;
@@ -1253,28 +1124,30 @@ function initApp() {
   loadData();
 
   async function loadData() {
-    if (!sb) return;
-    document.getElementById("expTable").innerHTML = '<div class="empty">Loading your expenses…</div>';
-    const [expRes, subRes] = await Promise.all([
-      sb.from("expenses").select("*").order("date", { ascending: false }),
-      sb.from("subscriptions").select("*").maybeSingle()
-    ]);
-    if (expRes.error) {
-      document.getElementById("expTable").innerHTML = '<div class="empty">Couldn\'t load expenses (' + esc(expRes.error.message) + '). Reload to try again.</div>';
-    } else {
-      store.expenses = (expRes.data || []).map(x => ({ ...x, amount: Number(x.amount) }));
+    if (!sb || !store.user) return;
+    const userId=store.user.id, table=document.getElementById("expTable");
+    table.innerHTML='<div class="empty">Loading your expenses…</div>';
+    try {
+      const rows=await KyvoTransfer.fetchOwnedExpenses(sb,userId,{maxRows:10000});
+      if(store.user?.id!==userId||!table.isConnected)return;
+      store.expenses=rows.map(x=>({...x,amount:Number(x.amount)}));
+      renderDash();
+      const subRes=await sb.from("subscriptions").select("*").eq("user_id",userId).maybeSingle();
+      if(store.user?.id!==userId||!table.isConnected)return;
+      store.subscription=subRes?.data||null;
+      const pl=document.getElementById("planLine");if(pl)pl.innerHTML=planLineHTML();
+    } catch(err){
+      if(store.user?.id===userId&&table.isConnected)table.textContent="Couldn't load your expenses: "+err.message;
     }
-    store.subscription = subRes && subRes.data ? subRes.data : null;
-    renderDash();
-    const pl = document.getElementById("planLine");
-    if (pl) pl.innerHTML = planLineHTML();
   }
 
   async function saveExpense(rec, onDone) {
-    if (!sb) return;
+    if (!sb || !store.user) return;
+    const userId=store.user.id;
     const { data, error } = await sb.from("expenses")
-      .insert({ user_id: store.user.id, ...rec })
+      .insert({ ...rec, user_id:userId })
       .select().single();
+    if(store.user?.id!==userId||!document.getElementById("expTable")) return;
     if (error) {
       document.getElementById("expTable").insertAdjacentHTML("afterbegin",
         '<div class="empty" style="color:var(--danger)">Couldn\'t save: ' + esc(error.message) + '</div>');
@@ -1282,7 +1155,7 @@ function initApp() {
       store.expenses.push({ ...data, amount: Number(data.amount) });
       renderDash();
     }
-    if (onDone) onDone();
+    if (!error && onDone) onDone();
   }
 
   document.getElementById("addForm").addEventListener("submit", e => {
@@ -1375,10 +1248,8 @@ function planLineHTML() {
     return 'Plan: <span class="cat-chip">' + esc(name) + (sub.billing ? " · " + esc(sub.billing) : "") + "</span>"
       + (sub.status === "trialing" && sub.trial_ends_at ? ' <span style="margin-left:6px">trial ends ' + esc(String(sub.trial_ends_at).slice(0, 10)) + "</span>" : "");
   }
-  if (store.user && store.user.plan) {
-    return 'Plan: <span class="cat-chip">' + esc(store.user.plan.name) + ' · demo</span> <span style="margin-left:6px">not a real subscription — payments aren\'t connected yet</span>';
-  }
-  return 'Plan: <span class="cat-chip">Free</span> <a href="#/checkout?plan=pro" style="margin-left:8px">Upgrade to Pro</a>';
+
+  return 'Plan: <span class="cat-chip">Free</span> <a href="#/checkout?plan=pro" style="margin-left:8px">Preview paid plans</a>';
 }
 
 /* ---------- Settings (account management) ---------- */
@@ -1415,7 +1286,17 @@ function pageSettings() {
     <div class="card">
       <h3 style="margin-bottom:6px">Your data</h3>
       <p style="color:var(--muted);font-size:14px;margin-bottom:14px">Everything you've recorded belongs to you — take it with you any time.</p>
-      <button class="btn btn-ghost btn-sm" id="exportBtn">Download my expenses (CSV)</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+        <div class="field"><label for="expFrom">From (optional)</label><input type="date" id="expFrom"></div>
+        <div class="field"><label for="expTo">To (optional)</label><input type="date" id="expTo"></div>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="exportBtn">Download CSV</button>
+      <div style="margin-top:18px;border-top:1px solid var(--line);padding-top:12px">
+        <h3 style="font-size:15px">Ubuntu Smart Books export</h3>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Transfers expense metadata for manual review, not receipt images or VAT. Import into the correct ZAR business via Smart Books → Receipts → Import Kyvo (v2.6 release required).</p>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="expConfirm"> I confirm these expenses are intended for the selected business's review.</label>
+        <button class="btn btn-primary btn-sm" id="smartBooksExportBtn">Download Smart Books JSON</button>
+      </div>
       <p id="exportNote" style="color:var(--muted);font-size:12.5px;margin-top:10px"></p>
     </div>
 
@@ -1429,14 +1310,8 @@ function pageSettings() {
 }
 
 function initSettings() {
-  if (sb) {
-    sb.from("expenses").select("*").order("date", { ascending: false }).then(({ data, error }) => {
-      if (!error) store.expenses = (data || []).map(x => ({ ...x, amount: Number(x.amount) }));
-      const n = document.getElementById("exportNote");
-      if (n) n.textContent = store.expenses.length + " expense" + (store.expenses.length === 1 ? "" : "s") + " on record.";
-    });
-  }
-
+  const exportNote=document.getElementById("exportNote");
+  exportNote.textContent="Select an optional date range before exporting.";
   const profMsg = document.getElementById("profMsg");
   document.getElementById("saveNameBtn").addEventListener("click", async e => {
     const btn = e.currentTarget;
@@ -1469,26 +1344,26 @@ function initSettings() {
     if (!error) document.getElementById("setPass").value = "";
   });
 
-  document.getElementById("exportBtn").addEventListener("click", () => {
-    const rows = [["Date", "Merchant", "Category", "Amount (R)"]]
-      .concat(store.expenses.map(x => [x.date, x.merchant, x.category, Number(x.amount).toFixed(2)]));
-    const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
-    const note = document.getElementById("exportNote");
+  async function exportExpenses(format,btn) {
+    const note=document.getElementById("exportNote"),userId=store.user?.id;
+    if(!sb||!userId){note.textContent="Sign in to export.";return;}
+    if(format==="json"&&!document.getElementById("expConfirm").checked){note.textContent="Confirm which expenses belong in the business review first.";return;}
+    const from=document.getElementById("expFrom").value,to=document.getElementById("expTo").value;
+    btn.disabled=true;note.textContent="Loading your selected expenses…";
     try {
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "kyvo-expenses.csv";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      note.textContent = "Downloaded " + (rows.length - 1) + " expenses as kyvo-expenses.csv.";
-    } catch (e) {
-      note.textContent = "Export isn't supported in this browser.";
-    }
-  });
+      const rows=await KyvoTransfer.fetchOwnedExpenses(sb,userId,{from,to});
+      if(store.user?.id!==userId||!note.isConnected)return;
+      if(!rows.length)throw Error("No expenses in this range");
+      const out=format==="json"?KyvoTransfer.buildBundle(rows,userId,{from,to}):{json:KyvoTransfer.csv(rows)};
+      const url=URL.createObjectURL(new Blob([out.json],{type:format==="json"?"application/json":"text/csv;charset=utf-8"}));
+      const a=document.createElement("a");a.href=url;a.download=format==="json"?"kyvo-smart-books-expenses.json":"kyvo-expenses.csv";
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+      note.textContent="Downloaded "+rows.length+" expenses"+(format==="json"?" ("+money(out.total_cents/100)+") for Smart Books review.":" as CSV.");
+    }catch(e){if(note.isConnected)note.textContent="Export not completed: "+e.message;}
+    finally{if(btn.isConnected)btn.disabled=false;}
+  }
+  document.getElementById("exportBtn").addEventListener("click",e=>exportExpenses("csv",e.currentTarget));
+  document.getElementById("smartBooksExportBtn").addEventListener("click",e=>exportExpenses("json",e.currentTarget));
 
   const dangerMsg = document.getElementById("dangerMsg");
   let armed = false;
@@ -1611,10 +1486,11 @@ async function boot() {
         if (currentPath() !== "/auth") location.hash = "#/auth"; else render();
         return;
       }
-      if (event === "SIGNED_IN" && session && !store.user) {
+      if (event === "SIGNED_IN" && session && store.user?.id !== session.user.id) {
         // e.g. returning from the Google OAuth redirect
         setUserFromSession(session);
         renderNavAuth();
+        if (currentPath() !== "/auth") render();
         if (currentPath() === "/auth") {
           const dest = store.pendingHash || "#/app";
           store.pendingHash = null;
@@ -1622,8 +1498,9 @@ async function boot() {
         }
       }
       if (event === "SIGNED_OUT" && store.user) {
-        store.user = null;
+        store.user = null; store.expenses=[]; store.subscription=null;
         renderNavAuth();
+        render();
       }
     });
   }
